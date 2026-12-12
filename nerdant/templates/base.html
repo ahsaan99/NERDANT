@@ -1,10 +1,10 @@
 {% from "_macros.html" import icon %}
 {%- set nav = [
-    ("home", "/", "Home", "home"),
-    ("clean_camp", "/clean-camp", "Clean Camp", "camera"),
-    ("env_map", "/map", "Map", "map"),
-    ("eco_impact", "/eco", "Eco Impact", "leaf"),
-    ("ranger", "/ranger", "Ranger", "shield"),
+    ("/", "Home", "home"),
+    ("/clean-camp", "Clean Camp", "camera"),
+    ("/map", "Map", "map"),
+    ("/eco", "Eco Impact", "leaf"),
+    ("/ranger", "Ranger", "shield"),
 ] -%}
 <!doctype html>
 <html lang="en">
@@ -22,15 +22,19 @@
   </header>
 
   <main class="page">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
+    {% endfor %}
     {% block content %}{% endblock %}
   </main>
 
   <nav class="bottom-nav" aria-label="Main">
-    {% for endpoint, href, label, glyph in nav %}
-    <a href="{{ href }}" class="nav-link"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>
+    {% for href, label, glyph in nav %}
+    <a href="{{ href }}" class="nav-link"{% if (href == "/" and request.path == "/") or (href != "/" and request.path.startswith(href)) %} aria-current="page"{% endif %}>
       {{ icon(glyph) }}<span>{{ label }}</span>
     </a>
     {% endfor %}
   </nav>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

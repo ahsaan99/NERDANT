@@ -9,7 +9,7 @@ PAGES = {
     "/eco": "Eco Impact",
     "/ranger": "Ranger",
 }
-SHELLS = {"/clean-camp": "Stage 2", "/map": "Stage 3", "/eco": "Stage 4"}
+SHELLS = {"/map": "Stage 3", "/eco": "Stage 4"}
 
 
 def stat(html, name):

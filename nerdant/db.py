@@ -1,8 +1,10 @@
+import os
+import re
 import sqlite3
 
 from flask import current_app, g
 
-SCHEMA_VERSION = 1  # keep in step with PRAGMA user_version in schema.sql
+SCHEMA_VERSION = 2  # the number of the newest file in nerdant/migrations
 DATA_SOURCES = ("hardware", "phone", "manual", "simulated")
 
 
@@ -21,11 +23,34 @@ def close_db(exception=None):
         db.close()
 
 
+def _migrations():
+    """(version, sql) pairs from nerdant/migrations/NNN_name.sql, oldest first."""
+    folder = os.path.join(current_app.root_path, "migrations")
+    found = []
+    for name in os.listdir(folder):
+        match = re.match(r"(\d+)_.*\.sql$", name)
+        if match:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                found.append((int(match.group(1)), f.read()))
+    return sorted(found)
+
+
 def init_db():
-    """Create any missing tables. Existing data is never touched."""
+    """Create a new database, or upgrade an older one. Existing data is kept.
+
+    schema.sql is the frozen version-1 schema. Every later change is a numbered
+    file in nerdant/migrations, applied once, in order, inside a transaction.
+    """
     db = get_db()
-    with current_app.open_resource("schema.sql") as f:
-        db.executescript(f.read().decode("utf-8"))
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version == 0:
+        with current_app.open_resource("schema.sql") as f:
+            db.executescript(f.read().decode("utf-8"))
+        version = 1
+    for target, sql in _migrations():
+        if target > version:
+            db.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {target};\nCOMMIT;")
+            version = target
     db.commit()
 
 

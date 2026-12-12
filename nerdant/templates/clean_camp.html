@@ -1,12 +1,50 @@
+{% extends "base.html" %}
 {% set title = "Clean Camp" %}
-{% set stage = "Stage 2" %}
-{% set summary = "Check a desert campsite is clean before you leave, with an AI-assisted before and after scan." %}
-{% set planned = [
-  "Select or register a campsite",
-  "Scan the campsite with the phone camera, before and after cleaning",
-  "Detect visible waste and compare the two scans",
-  "Show a cleanup percentage and a Clean Camp certificate",
-  "Request a cleaner if waste remains"
-] %}
-{% set note = "Detection results will be estimates, with a way to correct them manually. They are not proof that every item was found." %}
-{% extends "_shell.html" %}
+{% block content %}
+<section class="card hero">
+  <h1>Clean Camp</h1>
+  <p>Scan your campsite before and after cleaning. Leave it clean, get a certificate.</p>
+</section>
+
+{% if detector.is_ai %}
+<p class="card note small"><strong>AI detection is on</strong> ({{ detector.name }}). It gives estimates, so please check the results.</p>
+{% else %}
+<p class="card note small"><strong>AI detection is off:</strong> no detection model is installed. You can mark litter yourself by tapping the photos. {{ detector.reason }}</p>
+{% endif %}
+
+<h2>Start a visit</h2>
+{% if campsites %}
+<form class="card" method="post" action="/clean-camp/sessions">
+  <label for="campsite_id">Existing campsite</label>
+  <select id="campsite_id" name="campsite_id">
+    {% for c in campsites %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn">Start scan</button>
+</form>
+{% endif %}
+
+<form class="card" method="post" action="/clean-camp/campsites" data-campsite-form>
+  <h3>Register a new campsite</h3>
+  <label for="name">Name</label>
+  <input id="name" name="name" type="text" maxlength="80" required placeholder="e.g. Tal Moreeb dune camp">
+  <div class="two">
+    <div><label for="latitude">Latitude</label><input id="latitude" name="latitude" type="text" inputmode="decimal"></div>
+    <div><label for="longitude">Longitude</label><input id="longitude" name="longitude" type="text" inputmode="decimal"></div>
+  </div>
+  <input type="hidden" name="from_gps" value="0" data-from-gps>
+  <button type="button" class="btn btn-secondary" data-use-gps hidden>Use my location</button>
+  <p class="muted small" data-gps-status>Location is optional. You can type it, or use your phone's GPS where the browser allows it.</p>
+  <button type="submit" class="btn">Register and start scan</button>
+</form>
+
+{% if recent %}
+<h2>Recent visits</h2>
+{% for r in recent %}
+<a class="card row" href="/clean-camp/session/{{ r.id }}">
+  <div><h3>{{ r.campsite }}</h3><p class="muted small">{{ stage_labels[r.stage] }}{% if r.cleanup_pct is not none %} &middot; {{ '%.0f'|format(r.cleanup_pct) }}% cleaned{% endif %}</p></div>
+  <span class="chip">Open</span>
+</a>
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/clean_camp.js') }}" defer></script>{% endblock %}

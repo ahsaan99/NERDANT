@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_report.html" import scan_block %}
+{% set title = "Ranger Mode" %}
+{% block content %}
+<section class="card banner"><strong>Demonstration mode</strong><p>No login. Anyone who can open this page can change a request.</p></section>
+
+<section class="card hero">
+  <h1>{{ r.campsite }}</h1>
+  <p>Status: <span class="chip" data-request-status="{{ r.status }}">{{ r.status|capitalize }}</span></p>
+  {% if r.note %}<p>{{ r.note }}</p>{% endif %}
+  <p class="muted small">Requested {{ r.created_at }}{% if r.updated_at %} &middot; updated {{ r.updated_at }}{% endif %}</p>
+  {% if r.latitude is not none %}<p class="small"><a href="https://www.openstreetmap.org/?mlat={{ r.latitude }}&amp;mlon={{ r.longitude }}#map=16/{{ r.latitude }}/{{ r.longitude }}">{{ '%.5f'|format(r.latitude) }}, {{ '%.5f'|format(r.longitude) }}</a></p>{% else %}<p class="muted small">No location recorded for this campsite.</p>{% endif %}
+  {% if session_id %}<p class="small"><a href="/ranger/sessions/{{ session_id }}">Full campsite report</a></p>{% endif %}
+</section>
+
+{% if next_statuses %}
+<section class="card">
+  <h3>Update status</h3>
+  <div class="actions">
+    {% for status in next_statuses %}
+    <form method="post" action="/ranger/requests/{{ r.id }}/status">
+      <input type="hidden" name="status" value="{{ status }}">
+      <button type="submit" class="btn{% if status == 'cancelled' %} btn-secondary{% endif %}">{{ {'accepted': 'Accept', 'completed': 'Mark completed', 'cancelled': 'Cancel request'}[status] }}</button>
+    </form>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if initial_view %}{{ scan_block(initial_view, "Initial scan", False) }}{% endif %}
+{% if final_view %}{{ scan_block(final_view, "Final scan", False) }}{% endif %}
+{% if not initial_view and not final_view %}<p class="card muted">No scan records are attached to this request.</p>{% endif %}
+<p><a class="btn btn-secondary" href="/ranger">Back to Ranger Mode</a></p>
+{% endblock %}

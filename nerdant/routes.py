@@ -1,5 +1,6 @@
 from flask import jsonify, render_template
 
+from .cleanup import STAGE_LABELS
 from .db import get_db
 
 
@@ -24,10 +25,6 @@ def register_routes(app):
         }
         return render_template("home.html", stats=stats)
 
-    @app.get("/clean-camp")
-    def clean_camp():
-        return render_template("clean_camp.html")
-
     @app.get("/map")
     def env_map():
         return render_template("map.html")
@@ -49,4 +46,11 @@ def register_routes(app):
             "temperature_c, env_source, created_at "
             "FROM surveys ORDER BY created_at DESC, id DESC LIMIT 20"
         ).fetchall()
-        return render_template("ranger.html", pending=pending, surveys=surveys)
+        reports = db.execute(
+            "SELECT s.id, s.stage, s.cleanup_pct, s.created_at, c.name AS campsite "
+            "FROM clean_sessions s JOIN campsites c ON c.id = s.campsite_id "
+            "ORDER BY s.id DESC LIMIT 20"
+        ).fetchall()
+        return render_template(
+            "ranger.html", pending=pending, surveys=surveys, reports=reports, stage_labels=STAGE_LABELS
+        )

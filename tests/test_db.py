@@ -12,6 +12,7 @@ TABLES = {
     "surveys",
     "sensor_readings",
     "eco_stats",
+    "clean_sessions",
 }
 
 

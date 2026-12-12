@@ -11,7 +11,7 @@
 {% for r in pending %}
 <article class="card row">
   <div>
-    <h3>{{ r.campsite }}</h3>
+    <h3><a href="/ranger/requests/{{ r.id }}">{{ r.campsite }}</a></h3>
     {% if r.note %}<p>{{ r.note }}</p>{% endif %}
     <p class="muted small">Requested {{ r.created_at }}</p>
   </div>
@@ -19,6 +19,19 @@
 </article>
 {% else %}
 <p class="card muted">No pending cleaner requests.</p>
+{% endfor %}
+
+<h2>Recent campsite reports</h2>
+{% for rep in reports %}
+<a class="card row" href="/ranger/sessions/{{ rep.id }}">
+  <div>
+    <h3>{{ rep.campsite }}</h3>
+    <p class="muted small">{{ stage_labels[rep.stage] }}{% if rep.cleanup_pct is not none %} &middot; {{ '%.0f'|format(rep.cleanup_pct) }}% cleaned{% endif %} &middot; {{ rep.created_at }}</p>
+  </div>
+  <span class="chip">Open</span>
+</a>
+{% else %}
+<p class="card muted">No campsite reports yet.</p>
 {% endfor %}
 
 <h2>Recent survey records</h2>

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_report.html" import scan_block, comparison %}
+{% set title = "Clean Camp" %}
+{% set steps = ["Initial scan", "Clean up", "Final scan", "Result"] %}
+{% set step_of = {"initial_scan": 0, "cleaning": 1, "final_scan": 2, "result": 3, "cleaner_requested": 3, "passed": 3} %}
+{% set sid = s.id %}
+{% set editable = s.stage != "passed" %}
+
+{% macro upload_card(sid) %}
+<section class="card">
+  <h3>Add photos</h3>
+  <p class="muted small">Walk around and photograph the campsite from several angles (up to 12). Photograph the camp, not people.</p>
+  <form method="post" action="/clean-camp/session/{{ sid }}/photos" enctype="multipart/form-data" data-upload>
+    <label class="btn">Take photo <input type="file" name="photos" accept="image/*" capture="environment" hidden></label>
+    <label class="btn btn-secondary">Choose photos <input type="file" name="photos" accept="image/*" multiple hidden></label>
+    <noscript><button type="submit" class="btn">Upload</button></noscript>
+    <p class="muted small" data-upload-status role="status"></p>
+  </form>
+</section>
+{% endmacro %}
+
+{% macro step_form(sid, action, label, disabled=False) %}
+<form method="post" action="/clean-camp/session/{{ sid }}/advance">
+  <input type="hidden" name="action" value="{{ action }}">
+  <button type="submit" class="btn"{% if disabled %} disabled{% endif %}>{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% block content %}
+<section class="card hero">
+  <h1>{{ s.campsite }}</h1>
+  <p class="muted">{{ stage_label }}</p>
+  <ol class="steps" aria-label="Progress">
+    {% for label in steps %}
+    <li class="{% if loop.index0 < step_of[s.stage] %}done{% elif loop.index0 == step_of[s.stage] %}current{% endif %}">{{ label }}</li>
+    {% endfor %}
+  </ol>
+</section>
+
+{% if s.stage == "initial_scan" %}
+  <section class="card"><strong>Step 1: scan the campsite as you found it.</strong>
+    <p>{% if detector.is_ai %}Detected litter is outlined in each photo.{% else %}No AI model is installed, so tap the litter in each photo to mark it.{% endif %}</p></section>
+  {{ upload_card(sid) }}
+  {{ scan_block(initial_view, "Initial scan", editable) }}
+  {{ step_form(sid, "finish_initial", "Finish initial scan", initial_view.scan.image_count == 0) }}
+
+{% elif s.stage == "cleaning" %}
+  <section class="card note"><strong>Step 2: clean up.</strong>
+    <p>Collect the {{ initial_view.total }} item(s) found{% if initial_view.by_category %} ({% for label, n in initial_view.by_category %}{{ label }} &times; {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, plus anything else you see. Take rubbish with you. When done, scan again.</p></section>
+  {{ scan_block(initial_view, "Initial scan", editable) }}
+  {{ step_form(sid, "start_final", "Start final scan") }}
+
+{% elif s.stage == "final_scan" %}
+  <section class="card"><strong>Step 3: scan the same campsite again from the same spots.</strong></section>
+  {{ upload_card(sid) }}
+  {{ scan_block(final_view, "Final scan", editable) }}
+  {{ step_form(sid, "finish_final", "Finish final scan", final_view.scan.image_count == 0) }}
+
+{% else %}
+  {{ comparison(summary) }}
+
+  {% if s.stage == "passed" %}
+    <section class="card note"><strong>Clean Camp passed.</strong>
+      <p><a class="btn" href="/certificate/{{ s.certificate_code }}">View certificate</a></p></section>
+
+  {% elif summary.passed %}
+    <section class="card note"><strong>You reached the pass mark.</strong>
+      <form method="post" action="/clean-camp/session/{{ sid }}/certificate"><button type="submit" class="btn">Get Clean Camp certificate</button></form></section>
+
+  {% else %}
+    <section class="card note"><strong>A little more to do.</strong>
+      <p>{% if final_view.by_category %}Still counted: {% for label, n in final_view.by_category %}{{ label }} &times; {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %} Check the photos below: reject mistakes, or mark anything missed.</p>
+      {% if s.stage == "result" %}
+        {{ step_form(sid, "scan_again", "Clean up and scan again") }}
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if s.stage == "result" and not summary.passed %}
+    <form class="card" method="post" action="/clean-camp/session/{{ sid }}/cleaner-request">
+      <h3>Request a cleaner</h3>
+      <label for="note">Note (optional)</label>
+      <textarea id="note" name="note" maxlength="500" rows="3" placeholder="Where is the litter? Anything the cleaner should know?"></textarea>
+      <button type="submit" class="btn btn-secondary">Request a cleaner</button>
+    </form>
+  {% endif %}
+
+  {% if s.stage == "cleaner_requested" and cleaner_request %}
+    <section class="card note"><strong>Cleaner request</strong>
+      <p>Status: <span class="chip" data-request-status="{{ cleaner_request.status }}">{{ cleaner_request.status|capitalize }}</span></p>
+      {% if cleaner_request.status == "completed" %}<p>A ranger marked this as done. Scan again to confirm.</p>{% endif %}
+      {{ step_form(sid, "scan_again", "Clean up and scan again") }}
+      <a class="btn btn-secondary" href="/clean-camp/session/{{ sid }}">Refresh status</a>
+    </section>
+  {% endif %}
+
+  {{ scan_block(initial_view, "Initial scan", editable) }}
+  {{ scan_block(final_view, "Final scan", editable) }}
+  {% if earlier_finals %}<p class="muted small">{{ earlier_finals }} earlier final scan(s) are kept on record.</p>{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/clean_camp.js') }}" defer></script>{% endblock %}

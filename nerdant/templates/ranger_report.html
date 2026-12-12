@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_report.html" import scan_block, comparison %}
+{% set title = "Ranger Mode" %}
+{% block content %}
+<section class="card hero">
+  <h1>{{ s.campsite }}</h1>
+  <p class="muted">{{ stage_label }} &middot; started {{ s.created_at }}</p>
+  {% if s.latitude is not none %}<p class="small"><a href="https://www.openstreetmap.org/?mlat={{ s.latitude }}&amp;mlon={{ s.longitude }}#map=16/{{ s.latitude }}/{{ s.longitude }}">{{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }}</a></p>{% endif %}
+  {% if s.certificate_code %}<p class="small">Certificate <a href="/certificate/{{ s.certificate_code }}">{{ s.certificate_code }}</a></p>{% endif %}
+  {% if cleaner_request %}<p>Cleaner request: <span class="chip" data-request-status="{{ cleaner_request.status }}">{{ cleaner_request.status|capitalize }}</span> <a href="/ranger/requests/{{ cleaner_request.id }}">open</a></p>{% endif %}
+</section>
+{% if summary.final %}{{ comparison(summary) }}{% endif %}
+{% if initial_view %}{{ scan_block(initial_view, "Initial scan", False) }}{% endif %}
+{% if final_view %}{{ scan_block(final_view, "Final scan", False) }}{% endif %}
+<p><a class="btn btn-secondary" href="/ranger">Back to Ranger Mode</a></p>
+{% endblock %}

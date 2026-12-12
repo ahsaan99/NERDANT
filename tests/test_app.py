@@ -27,3 +27,13 @@ def test_run_options_rejects_cert_without_key():
     # Fail loudly so nobody believes they are on HTTPS when they are not.
     with pytest.raises(ValueError):
         run_options({"NERDANT_SSL_CERT": "certs/c.pem"})
+
+
+def test_run_options_adhoc_https():
+    assert run_options({"NERDANT_SSL_ADHOC": "1"})["ssl_context"] == "adhoc"
+
+
+def test_run_options_rejects_adhoc_together_with_cert_files():
+    env = {"NERDANT_SSL_ADHOC": "1", "NERDANT_SSL_CERT": "a.pem", "NERDANT_SSL_KEY": "b.pem"}
+    with pytest.raises(ValueError):
+        run_options(env)

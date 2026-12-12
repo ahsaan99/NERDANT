@@ -1,0 +1,5 @@
+# Optional: only needed to run an AI litter-detection model (see README).
+# Install with:  python -m pip install -r requirements-model.txt
+onnxruntime>=1.17
+numpy>=1.26
+Pillow>=10.0

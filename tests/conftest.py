@@ -5,9 +5,32 @@ import pytest
 from nerdant import create_app
 
 
+class FakeDetector:
+    """Stands in for the AI model: returns whatever `results` holds for every image."""
+
+    name = "fake-model"
+    is_ai = True
+
+    def __init__(self):
+        self.results = []
+        self.calls = 0
+        self.error = None
+
+    def detect(self, image_path):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return list(self.results)
+
+
 @pytest.fixture
-def app(tmp_path):
-    app = create_app(db_path=str(tmp_path / "test.db"))
+def detector():
+    return FakeDetector()
+
+
+@pytest.fixture
+def app(tmp_path, detector):
+    app = create_app(db_path=str(tmp_path / "test.db"), detector=detector)
     app.config["TESTING"] = True
     return app
 
@@ -25,3 +48,8 @@ def db(app):
     conn.execute("PRAGMA foreign_keys = ON")
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def jpeg():
+    return b"\xff\xd8\xff\xe0" + b"\x00" * 64

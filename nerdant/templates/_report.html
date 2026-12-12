@@ -1,0 +1,61 @@
+{# Photos with detection boxes, and the before/after summary. Shared by visitors and rangers. #}
+{% macro scan_block(view, title, editable) %}
+<section class="card scan">
+  <h3>{{ title }}</h3>
+  <p><strong data-scan-total="{{ view.scan.id }}">{{ view.total }}</strong> litter items counted{% if view.rejected %} <span class="muted small">({{ view.rejected }} rejected)</span>{% endif %}</p>
+  {% if view.by_category %}
+  <p class="muted small">{% for label, n in view.by_category %}{{ label }} &times; {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+
+  {% if editable and view.images %}
+  <div class="mark-tool">
+    <label class="small">Mark missed litter as
+      <select data-mark-category>
+        {% for key, label in CATEGORIES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <span class="muted small">Then tap the litter in a photo.</span>
+  </div>
+  {% endif %}
+
+  {% for img in view.images %}
+  <div class="photo"{% if editable %} data-editable="1" data-scan="{{ view.scan.id }}" data-image="{{ img.index }}"{% endif %}>
+    <img src="/clean-camp/photos/{{ view.scan.id }}/{{ img.index }}" alt="Photo {{ img.index + 1 }} of {{ title|lower }}" loading="lazy">
+    {% for d in img.detections %}
+    <span class="box{% if d.is_rejected %} rejected{% endif %}{% if d.is_manual_correction %} manual{% endif %}"
+          style="left: {{ '%.1f'|format(d.box[0] * 100) }}%; top: {{ '%.1f'|format(d.box[1] * 100) }}%; width: {{ '%.1f'|format(d.box[2] * 100) }}%; height: {{ '%.1f'|format(d.box[3] * 100) }}%;"></span>
+    {% endfor %}
+  </div>
+  {% if img.detections %}
+  <ul class="detections">
+    {% for d in img.detections %}
+    <li class="{% if d.is_rejected %}rejected{% endif %}">
+      <span>{{ d.label }} <span class="muted small">{{ d.by }}</span></span>
+      {% if editable %}
+      <form method="post" action="/clean-camp/detections/{{ d.id }}/reject">
+        <input type="hidden" name="rejected" value="{{ 0 if d.is_rejected else 1 }}">
+        <button type="submit" class="btn-small">{{ "Restore" if d.is_rejected else "Not litter" }}</button>
+      </form>
+      {% elif d.is_rejected %}<span class="muted small">rejected</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endfor %}
+  {% if not view.images %}<p class="muted">No photos yet.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro comparison(summary) %}
+<section class="card result">
+  <h3>Before and after</h3>
+  <div class="compare">
+    <div><span class="big" data-result="initial">{{ summary.initial_total }}</span><span class="muted small">found before</span></div>
+    <div class="arrow" aria-hidden="true">&rarr;</div>
+    <div><span class="big" data-result="remaining">{{ summary.remaining_total }}</span><span class="muted small">found after</span></div>
+  </div>
+  <div class="meter" aria-hidden="true"><div style="width: {{ '%.0f'|format(summary.pct) }}%;"></div></div>
+  <p><strong><span data-result="percent">{{ '%.0f'|format(summary.pct) }}</span>%</strong> cleaned &middot; pass mark {{ '%.0f'|format(summary.threshold) }}%</p>
+  <p class="muted small">Estimates from photos. Detection can miss or invent items, so please review the photos.</p>
+</section>
+{% endmacro %}

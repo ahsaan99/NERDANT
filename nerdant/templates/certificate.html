@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% set title = "Clean Camp Certificate" %}
+{% block content %}
+<section class="card certificate">
+  <p class="muted small">NERDANT &middot; Liwa desert conservation</p>
+  <h1>Clean Camp certificate</h1>
+  <p class="big-name">{{ s.campsite }}</p>
+  <p>was left clean, with an estimated <strong>{{ '%.0f'|format(summary.pct) }}%</strong> of the litter found at the start removed.</p>
+  <p class="muted">{{ summary.initial_total }} item(s) found before &rarr; {{ summary.remaining_total }} after<br>Completed {{ s.completed_at }}</p>
+  <p class="code">{{ code }}</p>
+  <p class="muted small">This is an AI-assisted estimate based on the visitor's photos. It can miss or wrongly count items and is not an inspection by a ranger.</p>
+</section>
+<p class="no-print"><a class="btn btn-secondary" href="/clean-camp/session/{{ s.id }}">Back to the report</a></p>
+{% endblock %}

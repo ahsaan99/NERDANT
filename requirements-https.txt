@@ -1,0 +1,3 @@
+# Optional: only needed for NERDANT_SSL_ADHOC=1 (temporary HTTPS for phone GPS).
+# Install with:  python -m pip install -r requirements-https.txt
+cryptography>=42.0
