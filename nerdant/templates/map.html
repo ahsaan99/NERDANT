@@ -1,0 +1,11 @@
+{% set title = "Environmental Map" %}
+{% set stage = "Stage 3" %}
+{% set summary = "Survey locations with one portable Arduino sensor module and show the results on a UAE heat map." %}
+{% set planned = [
+  "Connect to the Arduino module and read the MQ gas sensor",
+  "Record phone GPS and approximate noise level",
+  "Enter temperature, humidity and pressure manually, with source and time",
+  "Switch map layers and tap markers for details"
+] %}
+{% set note = "MQ sensors give a relative gas response, not a certified pollution measurement. Unsurveyed areas will not be presented as measured." %}
+{% extends "_shell.html" %}

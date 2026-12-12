@@ -1,0 +1,21 @@
+{# Honest placeholder for a module that is planned but not built yet. #}
+{% extends "base.html" %}
+{% block content %}
+<section class="card hero">
+  <h1>{{ title }}</h1>
+  <p>{{ summary }}</p>
+  <span class="chip chip-warn">Not built yet &middot; planned for {{ stage }}</span>
+</section>
+
+<h2>Planned</h2>
+<section class="card">
+  <ul class="plain">
+    {% for item in planned %}<li>{{ item }}</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card note">
+  <strong>Please note</strong>
+  <p>{{ note }}</p>
+</section>
+{% endblock %}

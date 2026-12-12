@@ -1,0 +1,12 @@
+{% set title = "Clean Camp" %}
+{% set stage = "Stage 2" %}
+{% set summary = "Check a desert campsite is clean before you leave, with an AI-assisted before and after scan." %}
+{% set planned = [
+  "Select or register a campsite",
+  "Scan the campsite with the phone camera, before and after cleaning",
+  "Detect visible waste and compare the two scans",
+  "Show a cleanup percentage and a Clean Camp certificate",
+  "Request a cleaner if waste remains"
+] %}
+{% set note = "Detection results will be estimates, with a way to correct them manually. They are not proof that every item was found." %}
+{% extends "_shell.html" %}

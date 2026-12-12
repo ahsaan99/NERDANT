@@ -1,0 +1,45 @@
+{% set title = "Home" %}
+{% extends "base.html" %}
+{% from "_macros.html" import badge, icon %}
+{% block content %}
+<section class="card hero">
+  <h1>NERDANT</h1>
+  <p class="muted">Native Ecosystem Restoration and Desert Atmosphere Network Technology</p>
+  <p>Campsite cleanliness, environmental mapping and an automotive demonstration for Liwa, Al Dhafra.</p>
+</section>
+
+<h2>Modules</h2>
+<a class="card module" href="/clean-camp">
+  {{ icon('camera') }}
+  <div><h3>Clean Camp</h3><p class="muted">AI-assisted campsite cleanup check</p></div>
+  <span class="chip">Stage 2</span>
+</a>
+<a class="card module" href="/map">
+  {{ icon('map') }}
+  <div><h3>Environmental Map</h3><p class="muted">Portable sensor survey and heat map</p></div>
+  <span class="chip">Stage 3</span>
+</a>
+<a class="card module" href="/eco">
+  {{ icon('leaf') }}
+  <div><h3>Eco Impact</h3><p class="muted">Automotive demonstration</p></div>
+  <span class="chip">Stage 4</span>
+</a>
+
+<h2>Recorded so far</h2>
+<section class="stats">
+  <div class="card stat"><span class="stat-value" data-stat="campsites">{{ stats.campsites }}</span><span class="muted">Campsites</span></div>
+  <div class="card stat"><span class="stat-value" data-stat="surveys">{{ stats.surveys }}</span><span class="muted">Survey records</span></div>
+  <div class="card stat"><span class="stat-value" data-stat="pending_requests">{{ stats.pending_requests }}</span><span class="muted">Pending requests</span></div>
+</section>
+<p class="muted small">These counts come from the database. Zero means nothing has been recorded yet.</p>
+
+<h2>Where data comes from</h2>
+<section class="card">
+  <ul class="legend">
+    <li>{{ badge('hardware') }} Reading from the Arduino gas sensor</li>
+    <li>{{ badge('phone') }} Captured by the phone (GPS, microphone, camera)</li>
+    <li>{{ badge('manual') }} Typed in by a person</li>
+    <li>{{ badge('simulated') }} Demonstration value, not a measurement</li>
+  </ul>
+</section>
+{% endblock %}

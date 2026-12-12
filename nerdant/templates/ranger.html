@@ -1,0 +1,41 @@
+{% set title = "Ranger Mode" %}
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block content %}
+<section class="card banner">
+  <strong>Demonstration mode</strong>
+  <p>Ranger Mode has no login. It is a prototype view, not a secure production dashboard.</p>
+</section>
+
+<h2>Pending cleaner requests</h2>
+{% for r in pending %}
+<article class="card row">
+  <div>
+    <h3>{{ r.campsite }}</h3>
+    {% if r.note %}<p>{{ r.note }}</p>{% endif %}
+    <p class="muted small">Requested {{ r.created_at }}</p>
+  </div>
+  {{ badge(r.data_source) }}
+</article>
+{% else %}
+<p class="card muted">No pending cleaner requests.</p>
+{% endfor %}
+
+<h2>Recent survey records</h2>
+{% for s in surveys %}
+<article class="card">
+  <h3>{{ s.location_name or "Unnamed location" }}</h3>
+  <p class="muted small">{{ "%.4f"|format(s.latitude) }}, {{ "%.4f"|format(s.longitude) }} &middot; {{ s.created_at }}</p>
+  <p>
+    Noise:
+    {% if s.noise_db is not none %}{{ s.noise_db }} dB (approx.) {{ badge(s.noise_source) }}{% else %}not recorded{% endif %}
+  </p>
+  <p>
+    Temperature:
+    {% if s.temperature_c is not none %}{{ s.temperature_c }} &deg;C {{ badge(s.env_source) }}{% else %}not recorded{% endif %}
+  </p>
+</article>
+{% else %}
+<p class="card muted">No survey records yet.</p>
+{% endfor %}
+{% endblock %}
