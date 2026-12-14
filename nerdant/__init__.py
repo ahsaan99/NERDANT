@@ -1,3 +1,4 @@
+import atexit
 import os
 
 from flask import Flask
@@ -7,9 +8,11 @@ from .cleanup import DEFAULT_THRESHOLD
 from .clean_camp import register_clean_camp
 from .detector import load_detector
 from .routes import register_routes
+from .sensor import sensor_from_env
+from .survey_routes import register_survey
 
 
-def create_app(db_path=None, detector=None):
+def create_app(db_path=None, detector=None, sensor=None, start_sensor=True):
     app = Flask(__name__)
     app.config["DATABASE"] = db_path or os.path.join(app.instance_path, "nerdant.db")
     data_dir = os.path.dirname(os.path.abspath(app.config["DATABASE"]))
@@ -29,7 +32,13 @@ def create_app(db_path=None, detector=None):
         )
     app.extensions["detector"] = detector
 
+    sensor = sensor or sensor_from_env(os.environ)
+    app.extensions["sensor"] = sensor
+    app.config["START_SENSOR"] = start_sensor
+    atexit.register(sensor.stop)
+
     db.init_app(app)
     register_routes(app)
     register_clean_camp(app)
+    register_survey(app)
     return app

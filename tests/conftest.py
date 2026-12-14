@@ -3,6 +3,7 @@ import sqlite3
 import pytest
 
 from nerdant import create_app
+from nerdant.sensor import SensorBridge
 
 
 class FakeDetector:
@@ -29,8 +30,14 @@ def detector():
 
 
 @pytest.fixture
-def app(tmp_path, detector):
-    app = create_app(db_path=str(tmp_path / "test.db"), detector=detector)
+def sensor():
+    """A hardware-mode bridge that is never started: tests feed it lines directly."""
+    return SensorBridge(mode="serial", port="COM9")
+
+
+@pytest.fixture
+def app(tmp_path, detector, sensor):
+    app = create_app(db_path=str(tmp_path / "test.db"), detector=detector, sensor=sensor, start_sensor=False)
     app.config["TESTING"] = True
     return app
 

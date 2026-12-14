@@ -1,6 +1,7 @@
 {% set title = "Ranger Mode" %}
 {% extends "base.html" %}
 {% from "_macros.html" import badge %}
+{% from "_survey.html" import survey_row %}
 {% block content %}
 <section class="card banner">
   <strong>Demonstration mode</strong>
@@ -34,21 +35,12 @@
 <p class="card muted">No campsite reports yet.</p>
 {% endfor %}
 
-<h2>Recent survey records</h2>
-{% for s in surveys %}
-<article class="card">
-  <h3>{{ s.location_name or "Unnamed location" }}</h3>
-  <p class="muted small">{{ "%.4f"|format(s.latitude) }}, {{ "%.4f"|format(s.longitude) }} &middot; {{ s.created_at }}</p>
-  <p>
-    Noise:
-    {% if s.noise_db is not none %}{{ s.noise_db }} dB (approx.) {{ badge(s.noise_source) }}{% else %}not recorded{% endif %}
-  </p>
-  <p>
-    Temperature:
-    {% if s.temperature_c is not none %}{{ s.temperature_c }} &deg;C {{ badge(s.env_source) }}{% else %}not recorded{% endif %}
-  </p>
-</article>
+<h2>Environmental surveys</h2>
+{% for sv in surveys %}
+{{ survey_row(sv) }}
 {% else %}
 <p class="card muted">No survey records yet.</p>
 {% endfor %}
+{% if survey_total > surveys|length %}<p><a class="btn btn-secondary" href="/ranger/surveys">View all {{ survey_total }} surveys</a></p>{% endif %}
+<p><a class="btn btn-secondary" href="/map">Open the environmental map</a></p>
 {% endblock %}

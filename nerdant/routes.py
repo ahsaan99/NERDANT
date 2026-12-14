@@ -2,6 +2,7 @@ from flask import jsonify, render_template
 
 from .cleanup import STAGE_LABELS
 from .db import get_db
+from .survey import count_surveys, list_surveys
 
 
 def _count(db, sql):
@@ -25,10 +26,6 @@ def register_routes(app):
         }
         return render_template("home.html", stats=stats)
 
-    @app.get("/map")
-    def env_map():
-        return render_template("map.html")
-
     @app.get("/eco")
     def eco_impact():
         return render_template("eco.html")
@@ -41,16 +38,13 @@ def register_routes(app):
             "FROM cleaner_requests r JOIN campsites c ON c.id = r.campsite_id "
             "WHERE r.status = 'pending' ORDER BY r.created_at DESC, r.id DESC"
         ).fetchall()
-        surveys = db.execute(
-            "SELECT id, location_name, latitude, longitude, noise_db, noise_source, "
-            "temperature_c, env_source, created_at "
-            "FROM surveys ORDER BY created_at DESC, id DESC LIMIT 20"
-        ).fetchall()
+        surveys = list_surveys(db, limit=5)
         reports = db.execute(
             "SELECT s.id, s.stage, s.cleanup_pct, s.created_at, c.name AS campsite "
             "FROM clean_sessions s JOIN campsites c ON c.id = s.campsite_id "
             "ORDER BY s.id DESC LIMIT 20"
         ).fetchall()
         return render_template(
-            "ranger.html", pending=pending, surveys=surveys, reports=reports, stage_labels=STAGE_LABELS
+            "ranger.html", pending=pending, surveys=surveys, survey_total=count_surveys(db), reports=reports,
+            stage_labels=STAGE_LABELS
         )

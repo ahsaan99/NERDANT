@@ -14,7 +14,32 @@
       "request": "launch",
       "program": "${workspaceFolder}/main.py",
       "console": "integratedTerminal",
-      "env": { "NERDANT_HOST": "0.0.0.0" }
+      "env": {
+        "NERDANT_HOST": "0.0.0.0"
+      }
+    },
+    {
+      "name": "NERDANT: simulated sensor (phone access)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "console": "integratedTerminal",
+      "env": {
+        "NERDANT_HOST": "0.0.0.0",
+        "NERDANT_SENSOR_MODE": "simulated"
+      }
+    },
+    {
+      "name": "NERDANT: HC-05 sensor on COM5 (phone access)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "console": "integratedTerminal",
+      "env": {
+        "NERDANT_HOST": "0.0.0.0",
+        "NERDANT_SENSOR_MODE": "serial",
+        "NERDANT_SERIAL_PORT": "COM5"
+      }
     }
   ]
 }

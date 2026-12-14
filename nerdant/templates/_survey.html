@@ -1,0 +1,65 @@
+{# One survey, with a source label on every value. Shared by the survey and Ranger pages. #}
+{% from "_macros.html" import badge %}
+{% macro survey_body(s) %}
+<section class="card hero">
+  <h1>{{ s.location_name or "Survey " ~ s.id }}</h1>
+  <p class="muted small">Saved {{ s.created_at }}</p>
+</section>
+
+<section class="card">
+  <h3>Location</h3>
+  <p>{{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }}</p>
+  {% if s.location_source == 'phone' %}
+  <p>{{ badge('phone') }} GPS, accuracy about &plusmn;{{ '%.0f'|format(s.gps_accuracy_m) }} m</p>
+  {% else %}
+  <p>{{ badge('manual') }} Coordinates entered manually (no GPS accuracy).</p>
+  {% endif %}
+  <p class="small"><a href="https://www.openstreetmap.org/?mlat={{ s.latitude }}&amp;mlon={{ s.longitude }}#map=16/{{ s.latitude }}/{{ s.longitude }}">Open in OpenStreetMap</a></p>
+</section>
+
+<section class="card">
+  <h3>Measurements</h3>
+  <dl class="values">
+    <dt>MQ-135 gas response</dt>
+    <dd>{% if s.gas %}<strong>{{ s.gas.raw }}</strong> <span class="muted">raw (0-1023)</span> {{ badge('hardware' if s.gas.source == 'hardware' else 'simulated') }}
+      {% if s.gas.warming_up %}<span class="chip chip-warn">sensor was warming up</span>{% endif %}
+      <br><span class="muted small">Read {{ s.gas.recorded_at }}. Relative response of an uncalibrated sensor. Not a calibrated gas concentration or air-quality index.</span>
+      {% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+
+    <dt>Noise (relative index)</dt>
+    <dd>{% if s.noise_index is not none %}<strong>{{ '%g'|format(s.noise_index) }}</strong> <span class="muted">of 100</span> {{ badge('phone') }}
+      <br><span class="muted small">Estimated from the phone microphone. Not decibels, not calibrated.</span>
+      {% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+
+    <dt>Temperature</dt>
+    <dd>{% if s.temperature_c is not none %}<strong>{{ '%g'|format(s.temperature_c) }}</strong> &deg;C {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+    <dt>Relative humidity</dt>
+    <dd>{% if s.humidity_pct is not none %}<strong>{{ '%g'|format(s.humidity_pct) }}</strong> % {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+    <dt>Atmospheric pressure</dt>
+    <dd>{% if s.pressure_hpa is not none %}<strong>{{ '%g'|format(s.pressure_hpa) }}</strong> hPa {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+  </dl>
+  {% if s.temperature_c is not none or s.humidity_pct is not none or s.pressure_hpa is not none %}
+  <p class="muted small">Temperature, humidity and pressure were entered manually.
+    Source: {{ s.env_source_note or "not stated" }}.
+    Observed: {{ s.env_observed_at.replace("T", " ") if s.env_observed_at else "time not recorded" }}.</p>
+  {% endif %}
+</section>
+
+{% if s.notes %}<section class="card"><h3>Notes</h3><p>{{ s.notes }}</p></section>{% endif %}
+{% endmacro %}
+
+{% macro survey_row(s) %}
+<article class="card survey-row">
+  <h3><a href="/ranger/surveys/{{ s.id }}">{{ s.location_name or "Survey " ~ s.id }}</a></h3>
+  <p class="muted small">{{ s.created_at }} &middot; {{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }} &middot;
+    {% if s.location_source == 'phone' and s.gps_accuracy_m is not none %}GPS accuracy about &plusmn;{{ '%.0f'|format(s.gps_accuracy_m) }} m{% else %}coordinates entered manually{% endif %}</p>
+  <ul class="plain small values-inline">
+    <li>MQ-135 (relative): {% if s.gas %}<strong>{{ s.gas.raw }}</strong> {{ badge('hardware' if s.gas.source == 'hardware' else 'simulated') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Noise (relative): {% if s.noise_index is not none %}<strong>{{ '%g'|format(s.noise_index) }}</strong> / 100 {{ badge('phone') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Temperature: {% if s.temperature_c is not none %}<strong>{{ '%g'|format(s.temperature_c) }}</strong> &deg;C {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Humidity: {% if s.humidity_pct is not none %}<strong>{{ '%g'|format(s.humidity_pct) }}</strong> % {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Pressure: {% if s.pressure_hpa is not none %}<strong>{{ '%g'|format(s.pressure_hpa) }}</strong> hPa {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+  </ul>
+  <p class="actions"><a class="btn-small" href="/ranger/surveys/{{ s.id }}">Details</a> <a class="btn-small" href="/map?survey={{ s.id }}">Show on map</a></p>
+</article>
+{% endmacro %}

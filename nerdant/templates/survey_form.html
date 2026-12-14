@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% set title = "Environmental Map" %}
+{% macro field_error(name) %}{% if errors.get(name) %}<p class="field-error" role="alert">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% set sensor_chip = {"connected": "Connected", "disconnected": "Not connected", "error": "Error", "disabled": "Switched off", "starting": "Starting"} %}
+{% block content %}
+<section class="card hero">
+  <h1>New survey</h1>
+  <p>Record this location, then move on and repeat. Missing values are simply left empty.</p>
+</section>
+
+{% if errors %}<div class="flash flash-error" role="alert">Please fix the highlighted items and save again.{{ field_error("measurements") }}</div>{% endif %}
+
+<form method="post" action="/map/survey" data-survey-form novalidate>
+
+<section class="card" data-section="location">
+  <h3>1. Location</h3>
+  <button type="button" class="btn" data-use-gps>Use my GPS</button>
+  <p class="muted small" data-gps-status>GPS needs a secure page (HTTPS). If it is not available, type the coordinates.</p>
+  <div class="two">
+    <div><label for="latitude">Latitude</label><input id="latitude" name="latitude" type="text" inputmode="decimal" value="{{ form.get('latitude', '') }}" placeholder="23.13">{{ field_error("latitude") }}</div>
+    <div><label for="longitude">Longitude</label><input id="longitude" name="longitude" type="text" inputmode="decimal" value="{{ form.get('longitude', '') }}" placeholder="53.77">{{ field_error("longitude") }}</div>
+  </div>
+  {{ field_error("location") }}
+  <input type="hidden" name="location_source" value="{{ form.get('location_source', 'manual') }}">
+  <input type="hidden" name="gps_accuracy_m" value="{{ form.get('gps_accuracy_m', '') }}">
+  <p class="small" data-accuracy></p>
+  <label for="location_name">Place name (optional)</label>
+  <input id="location_name" name="location_name" type="text" maxlength="80" value="{{ form.get('location_name', '') }}" placeholder="e.g. Tal Moreeb dune camp">{{ field_error("location_name") }}
+</section>
+
+<section class="card" data-section="sensor">
+  <h3>2. Gas sensor (MQ-135)</h3>
+  <p><span class="chip" data-sensor-status="{{ snap.status }}">{{ "SIMULATED" if snap.simulated else sensor_chip.get(snap.status, snap.status) }}</span>
+     <strong class="big-inline" data-sensor-raw>{{ snap.reading.raw if snap.reading else "-" }}</strong>
+     <span class="muted small" data-sensor-age></span></p>
+  <p class="muted small" data-sensor-message>{{ snap.message }}</p>
+  <label class="check"><input type="checkbox" name="include_sensor" value="1" {% if form.get('include_sensor') == '1' %}checked{% endif %}> Include this reading in the survey</label>
+  <input type="hidden" name="reading_seq" value="{{ form.get('reading_seq', snap.reading.seq if snap.reading else '') }}">
+  {{ field_error("sensor") }}
+  <p class="muted small">A relative gas response from an uncalibrated sensor (0-1023). It is not a calibrated gas concentration, a CO2 reading or an air-quality index. The sensor needs time to warm up.</p>
+</section>
+
+<section class="card" data-section="noise">
+  <h3>3. Noise (this phone's microphone)</h3>
+  <button type="button" class="btn" data-mic-start>Measure for 5 seconds</button>
+  <button type="button" class="btn btn-secondary" data-mic-clear hidden>Clear</button>
+  <p data-noise-result>{% if form.get('noise_index') %}Relative noise index: <strong>{{ form.get('noise_index') }}</strong> / 100{% endif %}</p>
+  <p class="muted small" data-noise-status>Needs microphone permission and a secure page. You can skip this.</p>
+  <input type="hidden" name="noise_index" value="{{ form.get('noise_index', '') }}">{{ field_error("noise_index") }}
+  <p class="muted small">An estimated relative noise indicator, not a calibrated decibel measurement, and not comparable between phones. The level is calculated on this phone while you listen. No audio is recorded or uploaded.</p>
+</section>
+
+<section class="card" data-section="manual">
+  <h3>4. Weather values you typed in</h3>
+  <p class="muted small">These are entered manually, for example from a thermometer or a weather app. Leave a box empty if you do not have the value.</p>
+  <div class="two">
+    <div><label for="temperature_c">Temperature (&deg;C)</label><input id="temperature_c" name="temperature_c" type="text" inputmode="decimal" value="{{ form.get('temperature_c', '') }}">{{ field_error("temperature_c") }}</div>
+    <div><label for="humidity_pct">Humidity (%)</label><input id="humidity_pct" name="humidity_pct" type="text" inputmode="decimal" value="{{ form.get('humidity_pct', '') }}">{{ field_error("humidity_pct") }}</div>
+  </div>
+  <label for="pressure_hpa">Pressure (hPa)</label>
+  <input id="pressure_hpa" name="pressure_hpa" type="text" inputmode="decimal" value="{{ form.get('pressure_hpa', '') }}">{{ field_error("pressure_hpa") }}
+  <label for="env_source_note">Where did these values come from?</label>
+  <input id="env_source_note" name="env_source_note" type="text" maxlength="120" value="{{ form.get('env_source_note', '') }}" placeholder="e.g. Weather app, handheld thermometer">{{ field_error("env_source_note") }}
+  <label for="env_observed_at">When were they observed?</label>
+  <input id="env_observed_at" name="env_observed_at" type="datetime-local" value="{{ form.get('env_observed_at', '') }}">{{ field_error("env_observed_at") }}
+</section>
+
+<section class="card" data-section="notes">
+  <h3>5. Notes</h3>
+  <textarea name="notes" rows="3" maxlength="500" placeholder="Wind, dust, traffic, anything unusual">{{ form.get('notes', '') }}</textarea>{{ field_error("notes") }}
+</section>
+
+<button type="submit" class="btn btn-block">Save survey</button>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/survey.js') }}" defer></script>{% endblock %}

@@ -74,3 +74,60 @@ def test_rejected_flag_is_boolean(db):
     db.execute("INSERT INTO scans (id, campsite_id, kind) VALUES (1, 1, 'initial')")
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("INSERT INTO detections (scan_id, category, is_rejected) VALUES (1, 'can', 2)")
+
+
+def build_db(path, upto):
+    """A database as an older version of the app would have left it."""
+    conn = sqlite3.connect(path)
+    conn.executescript(open(SCHEMA, encoding="utf-8").read())
+    for name in sorted(os.listdir(MIGRATIONS)):
+        number = int(name.split("_")[0])
+        if name.endswith(".sql") and number <= upto:
+            conn.executescript(f"BEGIN;\n{open(os.path.join(MIGRATIONS, name), encoding='utf-8').read()}\nPRAGMA user_version = {number};\nCOMMIT;")
+    return conn
+
+
+def test_stage2_database_upgrades_to_stage3_without_losing_clean_camp_data(tmp_path, detector, sensor):
+    path = str(tmp_path / "stage2.db")
+    old = build_db(path, upto=2)
+    old.execute("INSERT INTO campsites (id, name) VALUES (1, 'Camp A')")
+    old.execute("INSERT INTO clean_sessions (id, campsite_id, stage, cleanup_pct, certificate_code) VALUES (1, 1, 'passed', 100, 'CC-ABCDEF12')")
+    old.execute("INSERT INTO scans (id, campsite_id, session_id, kind, image_count) VALUES (1, 1, 1, 'initial', 2)")
+    old.execute("INSERT INTO detections (scan_id, category, image_index, is_rejected) VALUES (1, 'can', 1, 1)")
+    old.execute("INSERT INTO cleaner_requests (campsite_id, initial_scan_id, status, note) VALUES (1, 1, 'accepted', 'Bags')")
+    old.execute("INSERT INTO surveys (id, latitude, longitude, temperature_c) VALUES (1, 23.1, 53.7, 40)")
+    old.commit()
+    old.close()
+    assert version(path) == 2
+
+    create_app(db_path=path, detector=detector, sensor=sensor, start_sensor=False)
+    assert version(path) == SCHEMA_VERSION == 3
+
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    assert conn.execute("SELECT certificate_code, stage FROM clean_sessions").fetchone()[:] == ("CC-ABCDEF12", "passed")
+    assert conn.execute("SELECT status, note FROM cleaner_requests").fetchone()[:] == ("accepted", "Bags")
+    assert conn.execute("SELECT is_rejected, image_index FROM detections").fetchone()[:] == (1, 1)
+    old_survey = conn.execute("SELECT * FROM surveys").fetchone()
+    assert old_survey["temperature_c"] == 40
+    assert (old_survey["location_source"], old_survey["sensor_status"], old_survey["gps_accuracy_m"], old_survey["noise_index"], old_survey["notes"]) == ("manual", "none", None, None, None)
+    conn.close()
+
+
+def test_stage1_database_upgrades_all_the_way(tmp_path, detector, sensor):
+    path = str(tmp_path / "stage1.db")
+    old = build_db(path, upto=1)
+    old.execute("INSERT INTO surveys (latitude, longitude) VALUES (23.1, 53.7)")
+    old.commit()
+    old.close()
+    create_app(db_path=path, detector=detector, sensor=sensor, start_sensor=False)
+    assert version(path) == 3
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [("location_source", "'satellite'"), ("sensor_status", "'great'"), ("noise_index", "101"), ("noise_index", "-1"), ("gps_accuracy_m", "-5")],
+)
+def test_new_survey_columns_are_constrained(db, column, value):
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(f"INSERT INTO surveys (latitude, longitude, {column}) VALUES (23, 53, {value})")

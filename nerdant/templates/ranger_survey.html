@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_survey.html" import survey_body %}
+{% set title = "Ranger Mode" %}
+{% block content %}
+{{ survey_body(s) }}
+<p class="actions">
+  <a class="btn" href="/map?survey={{ s.id }}">Show on map</a>
+  <a class="btn btn-secondary" href="/ranger/surveys">Back to surveys</a>
+</p>
+{% endblock %}

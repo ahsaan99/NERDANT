@@ -9,7 +9,7 @@ PAGES = {
     "/eco": "Eco Impact",
     "/ranger": "Ranger",
 }
-SHELLS = {"/map": "Stage 3", "/eco": "Stage 4"}
+SHELLS = {"/eco": "Stage 4"}
 
 
 def stat(html, name):
@@ -124,7 +124,7 @@ def test_ranger_lists_pending_requests_only(client, db):
 
 def test_ranger_lists_survey_records_with_source_labels(client, db):
     db.execute(
-        "INSERT INTO surveys (latitude, longitude, location_name, noise_db, temperature_c) "
+        "INSERT INTO surveys (latitude, longitude, location_name, noise_index, temperature_c) "
         "VALUES (23.13, 53.77, 'Liwa Oasis', 54.5, 41)"
     )
     db.commit()

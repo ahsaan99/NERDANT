@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_survey.html" import survey_body %}
+{% set title = "Environmental Map" %}
+{% block content %}
+{{ survey_body(s) }}
+<p class="actions">
+  <a class="btn" href="/map?survey={{ s.id }}">See it on the map</a>
+  <a class="btn btn-secondary" href="/map/survey">Add another survey</a>
+</p>
+{% endblock %}

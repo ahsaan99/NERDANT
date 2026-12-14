@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_survey.html" import survey_row %}
+{% set title = "Ranger Mode" %}
+{% block content %}
+<section class="card hero">
+  <h1>Environmental surveys</h1>
+  <p class="muted">{{ total }} survey{{ "" if total == 1 else "s" }}, newest first</p>
+  <p class="actions"><a class="btn" href="/map">Open the map</a> <a class="btn btn-secondary" href="/ranger">Back to Ranger Mode</a></p>
+</section>
+<div class="survey-list">
+{% for sv in surveys %}{{ survey_row(sv) }}{% else %}<p class="card muted">No survey records yet.</p>{% endfor %}
+</div>
+{% endblock %}
