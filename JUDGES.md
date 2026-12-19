@@ -1,5 +1,5 @@
 # NERDANT
-[Research Paper](/JUDGES/NERDANT_Research_Paper.pdf)
+[Research Paper](/JUDGES/NERDANT_Research_Paper.pdf),      
 [A video presentation of our project including proof, real time testing and review ](/JUDGES/MVP/Hardware/NERDANT.mp4)
 
 ### A Mobile Environmental Monitoring & Desert Conservation Platform
