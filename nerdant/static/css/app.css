@@ -247,3 +247,37 @@ body.wide .bottom-nav { max-width: 1100px; }
 .survey-row h3 a { color: var(--text); }
 .survey-row .actions { margin-top: 6px; }
 a.btn-small { display: inline-block; text-decoration: none; margin: 0 6px 0 0; padding: 6px 12px; min-height: 36px; line-height: 24px; }
+
+/* Survey data-source labels */
+.src-arduino   { background: #1d4a35; color: #8fe0b2; }
+.src-simulated { background: #4a2a4f; color: #e0a9ea; }
+.src-browser   { background: #1f3f57; color: #9fd0f0; }
+.src-ip        { background: #5a3a1e; color: #ffc98a; }
+.src-mic       { background: #1d4a4a; color: #8fe0e0; }
+.src-manual    { background: #4a3d1c; color: #f0d58c; }
+.src-online    { background: #2a3a5f; color: #aab9ff; }
+.survey-grid { display: grid; grid-template-columns: 1fr; gap: 0 16px; }
+@media (min-width: 900px) { .survey-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+
+/* Dashboard */
+.dash-top { display: grid; grid-template-columns: 1fr; gap: 0 16px; }
+@media (min-width: 900px) { .dash-top { grid-template-columns: 400px 1fr; align-items: start; } }
+.status-list { margin: 0; display: grid; grid-template-columns: 1fr; }
+.status-list dt { color: var(--sand); font-size: .82rem; margin-top: .7rem; }
+.status-list dd { margin: .1rem 0 0; }
+.port-box { margin-top: 10px; border-top: 1px solid #343a3e; padding-top: 6px; }
+.port-box summary { cursor: pointer; color: var(--sand); min-height: 44px; display: flex; align-items: center; font-size: .9rem; }
+.chart { width: 100%; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.chart-svg .grid { stroke: #343a3e; stroke-width: 1; }
+.chart-svg .tick { fill: var(--sand-dim); font-size: 11px; }
+.chart-svg .series-line { stroke: #8fe0b2; stroke-width: 1.6; }
+.pt { stroke: #14181a; stroke-width: 1; }
+.pt-arduino { fill: #8fe0b2; } .pt-simulated { fill: #e0a9ea; } .pt-mic { fill: #8fe0e0; }
+.pt-manual { fill: #f0d58c; } .pt-online { fill: #aab9ff; } .pt-browser { fill: #9fd0f0; } .pt-ip { fill: #ffc98a; }
+.table-scroll { overflow-x: auto; }
+table.history { border-collapse: collapse; width: 100%; font-size: .85rem; min-width: 820px; }
+table.history th { text-align: left; color: var(--sand); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid #454c51; white-space: nowrap; }
+table.history td { padding: 7px 8px; border-bottom: 1px solid #2f3538; vertical-align: top; }
+table.history td a { color: var(--text); text-decoration: underline; }
+table.history .badge { margin-left: 2px; }

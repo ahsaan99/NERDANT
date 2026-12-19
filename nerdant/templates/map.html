@@ -1,19 +1,55 @@
 {% extends "base.html" %}
+{% from "_macros.html" import source_tag %}
 {% set title = "Environmental Map" %}
+{% set d = snap.display %}
+{% set r = snap.reading %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">{% endblock %}
 {% block page_class %} page-wide{% endblock %}
 {% block body_class %}wide{% endblock %}
 {% block content %}
 <div class="map-head">
-  <h1>Environmental map</h1>
+  <h1>Environmental dashboard</h1>
   <a class="btn" href="/map/survey">New survey</a>
+</div>
+
+<div class="dash-top" data-sensor-dashboard>
+  <section class="card dash-status">
+    <h3>Arduino USB connection</h3>
+    <p><span class="chip chip-sensor-{{ d.kind }}" data-dash-conn>{{ d.label }}</span></p>
+    <dl class="status-list">
+      <dt>Serial port</dt><dd data-dash-port>{{ d.port_text }}</dd>
+      <dt>Latest MQ-135 raw reading</dt>
+      <dd><strong class="big-inline" data-dash-raw>{{ r.raw if r else "-" }}</strong>
+          <span data-dash-tag>{% if r %}{{ source_tag("simulated" if r.source == "simulated" else "arduino") }}{% endif %}</span>
+          <br><span class="muted small">Relative sensor response, not a gas concentration.</span></dd>
+      <dt>Sensor warm-up</dt><dd data-dash-warm>{{ d.warmup_text }}</dd>
+      <dt>Last data received</dt><dd data-dash-last data-iso="{{ snap.last_received_at or '' }}">{{ snap.last_received_at or "no data yet" }}</dd>
+    </dl>
+    <p class="field-error" data-dash-warning role="alert">{{ snap.warning or "" }}</p>
+    <p class="muted small" data-dash-message>{{ snap.message }}</p>
+    <details class="port-box">
+      <summary>Change serial port</summary>
+      <p class="muted small">Pick the Arduino's COM port, or type one. The Arduino shows in Device Manager under Ports (COM &amp; LPT). Only this laptop can change it.</p>
+      <label for="port-select">Detected ports</label>
+      <select id="port-select" data-port-select><option value="">(loading...)</option></select>
+      <label for="port-manual">Or type a port</label>
+      <input id="port-manual" type="text" data-port-manual placeholder="COM5" maxlength="20">
+      <button type="button" class="btn btn-secondary" data-port-apply>Use this port</button>
+      <p class="small" data-port-status role="status"></p>
+    </details>
+  </section>
+  <section class="card">
+    <h3>Live MQ-135 readings</h3>
+    <p class="muted small">Last 5 minutes, relative sensor response (raw 0-1023).</p>
+    <div class="chart" data-live-chart></div>
+  </section>
 </div>
 
 <div id="map-root" data-layers='{{ layers|tojson }}' data-min-heat="{{ min_heat }}" data-api="/api/surveys"
      data-tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png" data-attribution="&copy; OpenStreetMap contributors">
 
   <section class="card filters">
-    <div class="filter-main"><label for="layer">Layer (what the colours show)</label>
+    <div class="filter-main"><label for="layer">Layer (what the colours and the chart show)</label>
       <select id="layer" data-layer-select>{% for l in layers %}<option value="{{ l.key }}">{{ l.label }}</option>{% endfor %}</select></div>
     <details data-more-filters>
       <summary>Filter surveys</summary>
@@ -39,17 +75,36 @@
         <p class="muted small" data-heat-note>A heat estimate needs at least {{ min_heat }} surveys with a value for the chosen layer.</p>
       </section>
       <section class="card note small">
-        <strong>How to read this map</strong>
+        <strong>How to read this dashboard</strong>
         <p>Circles are real survey points. Grey circles have no value for the chosen layer. Areas between survey points are not measured.</p>
-        <p>Gas values are the relative response of an uncalibrated MQ-135 sensor. They are not an official pollution concentration or air-quality index. Noise is a relative index from one phone's microphone. Temperature, humidity and pressure were typed in by the surveyor.</p>
+        <p>Gas values are the relative response of an uncalibrated MQ-135 sensor. They are not an official pollution concentration or air-quality index. Noise is a relative index from the computer's microphone. Weather values are labelled Manual Entry or Online Weather.</p>
         <p class="muted">Map background: &copy; OpenStreetMap contributors (needs an internet connection).</p>
       </section>
     </aside>
   </div>
+
+  <section class="card">
+    <h3>Survey history chart</h3>
+    <p class="muted small" data-chart-caption></p>
+    <div class="chart" data-history-chart></div>
+  </section>
+
+  <section class="card">
+    <h3>Survey history</h3>
+    <div class="table-scroll">
+      <table class="history" data-history-table>
+        <thead><tr><th>Saved</th><th>Place</th><th>Location</th><th>MQ-135 (relative)</th><th>Noise (relative)</th><th>Temperature</th><th>Humidity</th><th>Pressure</th><th>Conditions</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="muted small" data-history-empty></p>
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/leaflet-heat/leaflet-heat.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 <script src="{{ url_for('static', filename='js/map.js') }}"></script>
 {% endblock %}

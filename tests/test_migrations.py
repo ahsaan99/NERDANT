@@ -101,7 +101,7 @@ def test_stage2_database_upgrades_to_stage3_without_losing_clean_camp_data(tmp_p
     assert version(path) == 2
 
     create_app(db_path=path, detector=detector, sensor=sensor, start_sensor=False)
-    assert version(path) == SCHEMA_VERSION == 3
+    assert version(path) == SCHEMA_VERSION == 4
 
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
@@ -111,6 +111,7 @@ def test_stage2_database_upgrades_to_stage3_without_losing_clean_camp_data(tmp_p
     old_survey = conn.execute("SELECT * FROM surveys").fetchone()
     assert old_survey["temperature_c"] == 40
     assert (old_survey["location_source"], old_survey["sensor_status"], old_survey["gps_accuracy_m"], old_survey["noise_index"], old_survey["notes"]) == ("manual", "none", None, None, None)
+    assert (old_survey["location_method"], old_survey["weather_source"], old_survey["weather_conditions"]) == ("manual", "manual", None)
     conn.close()
 
 
@@ -121,7 +122,7 @@ def test_stage1_database_upgrades_all_the_way(tmp_path, detector, sensor):
     old.commit()
     old.close()
     create_app(db_path=path, detector=detector, sensor=sensor, start_sensor=False)
-    assert version(path) == 3
+    assert version(path) == 4
 
 
 @pytest.mark.parametrize(
@@ -129,5 +130,35 @@ def test_stage1_database_upgrades_all_the_way(tmp_path, detector, sensor):
     [("location_source", "'satellite'"), ("sensor_status", "'great'"), ("noise_index", "101"), ("noise_index", "-1"), ("gps_accuracy_m", "-5")],
 )
 def test_new_survey_columns_are_constrained(db, column, value):
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(f"INSERT INTO surveys (latitude, longitude, {column}) VALUES (23, 53, {value})")
+
+
+def test_stage3_database_upgrades_to_laptop_labels_and_keeps_every_survey(tmp_path, detector, sensor):
+    path = str(tmp_path / "stage3.db")
+    old = build_db(path, upto=3)
+    assert version(path) == 3
+    old.execute("INSERT INTO surveys (id, latitude, longitude, location_source, gps_accuracy_m, temperature_c, noise_index, sensor_status, notes) "
+                "VALUES (1, 23.1, 53.7, 'phone', 9.5, 40, 33, 'live', 'old phone survey')")
+    old.execute("INSERT INTO surveys (id, latitude, longitude, location_source, temperature_c) VALUES (2, 23.2, 53.8, 'manual', 38)")
+    old.execute("INSERT INTO sensor_readings (survey_id, module, sensor, value, data_source) VALUES (1, 'mapping', 'MQ-135', 412, 'hardware')")
+    old.execute("INSERT INTO campsites (id, name) VALUES (1, 'Camp')")
+    old.execute("INSERT INTO cleaner_requests (campsite_id, status) VALUES (1, 'pending')")
+    old.commit()
+    old.close()
+    create_app(db_path=path, detector=detector, sensor=sensor, start_sensor=False)
+    assert version(path) == SCHEMA_VERSION == 4
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    rows = {r["id"]: r for r in conn.execute("SELECT * FROM surveys")}
+    assert (rows[1]["location_method"], rows[1]["weather_source"], rows[1]["notes"], rows[1]["temperature_c"]) == ("browser", "manual", "old phone survey", 40)
+    assert rows[2]["location_method"] == "manual"
+    assert conn.execute("SELECT value FROM sensor_readings").fetchone()[0] == 412
+    assert conn.execute("SELECT status FROM cleaner_requests").fetchone()[0] == "pending"
+    conn.close()
+
+
+@pytest.mark.parametrize("column,value", [("location_method", "'satellite'"), ("weather_source", "'psychic'")])
+def test_the_new_label_columns_are_constrained(db, column, value):
     with pytest.raises(sqlite3.IntegrityError):
         db.execute(f"INSERT INTO surveys (latitude, longitude, {column}) VALUES (23, 53, {value})")

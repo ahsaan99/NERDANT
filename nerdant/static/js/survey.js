@@ -1,10 +1,11 @@
-// Environmental survey page: GPS, microphone noise estimate and live sensor status.
-// The form also works without any of this: coordinates and weather values can be typed.
+// Environmental survey page (runs on the laptop): browser location, an optional approximate
+// internet location, the microphone noise estimate, optional online weather and the live
+// Arduino USB panel. The form also works without any of this: everything can be typed.
 (function () {
   "use strict";
 
-  // The noise index maps this phone's microphone level (dB relative to full scale)
-  // onto 0-100. It is a RELATIVE indicator: not decibels, not calibrated.
+  // The noise index maps the microphone level (dB relative to full scale) onto 0-100.
+  // It is a RELATIVE indicator: not decibels, not calibrated.
   var FLOOR_DBFS = -70, CEIL_DBFS = -10;
 
   function noiseIndexFromRms(rms) {
@@ -14,16 +15,25 @@
   }
 
   function describeGeoError(code) {
-    if (code === 1) { return "Location permission was denied. Allow it in the browser, or type the coordinates."; }
-    if (code === 2) { return "Your position could not be determined. Move to open sky, or type the coordinates."; }
-    if (code === 3) { return "Finding your position took too long. Try again, or type the coordinates."; }
-    return "Could not get your location. You can type the coordinates instead.";
+    if (code === 1) { return "Location permission was denied. Allow it for this site in the browser (the icon next to the address) and in Windows Settings > Privacy > Location, or type the coordinates."; }
+    if (code === 2) { return "This computer could not work out its position. Many laptops have no GPS; turn on Windows Location Services, or type the coordinates, or use the approximate internet estimate."; }
+    if (code === 3) { return "Finding the position took too long. Try again, or type the coordinates."; }
+    return "Could not get a location. You can type the coordinates instead.";
   }
 
   // Rough bounding box of the UAE, to catch swapped or mistyped coordinates.
   function outsideUae(lat, lon) { return lat < 22.4 || lat > 26.2 || lon < 51.5 || lon > 56.6; }
 
-  // What the sensor panel should show for one /api/sensor/latest answer.
+  var LOCATION_LABELS = { browser: "Laptop Geolocation", ip: "Approximate IP Location", manual: "Manual Entry" };
+
+  function locationLabel(method, accuracy, hasCoords) {
+    if (!hasCoords) { return ""; }
+    if (method === "browser") { return LOCATION_LABELS.browser + (accuracy ? " (accuracy about " + Math.round(accuracy) + " m)" : ""); }
+    if (method === "ip") { return LOCATION_LABELS.ip + " (approximate, not GPS)"; }
+    return LOCATION_LABELS.manual + " (no GPS accuracy)";
+  }
+
+  // What the sensor panel shows for one /api/sensor/latest answer.
   function describeSensor(snap) {
     var r = snap.reading;
     var out = { kind: "off", label: "Switched off", raw: r ? r.raw : "-", age: "", canInclude: false, include: false, seq: r ? r.seq : "" };
@@ -31,17 +41,18 @@
     if (snap.simulated) { out.label = "SIMULATED"; out.kind = "sim"; }
     else if (snap.status === "connected") { out.label = "Connected"; out.kind = "ok"; }
     else if (snap.status === "error") { out.label = "Error"; out.kind = "bad"; }
-    else { out.label = "Not connected"; out.kind = "bad"; }
-    if (r) { out.age = "reading " + Math.round(r.age_s) + " s ago"; }
-    out.canInclude = !!(r && snap.fresh);
+    else { out.label = "Disconnected"; out.kind = "bad"; }
+    if (r) { out.age = "last data " + Math.round(r.age_s) + " s ago"; }
+    out.canInclude = !!(r && snap.fresh && !r.fault);
     out.include = out.canInclude && !r.warming_up;
     if (r && snap.fresh && r.warming_up) { out.label += " (warming up)"; out.kind = "warm"; }
-    if (r && !snap.fresh) { out.label = "No recent reading"; out.kind = "bad"; }
+    if (r && r.fault) { out.label = "Possible wiring fault"; out.kind = "bad"; }
+    if (r && !snap.fresh) { out.label = "No recent data"; out.kind = "bad"; }
     return out;
   }
 
-  window.NerdantSurvey = { noiseIndexFromRms: noiseIndexFromRms, describeGeoError: describeGeoError,
-                           outsideUae: outsideUae, describeSensor: describeSensor };
+  window.NerdantSurvey = { noiseIndexFromRms: noiseIndexFromRms, describeGeoError: describeGeoError, outsideUae: outsideUae,
+                           describeSensor: describeSensor, locationLabel: locationLabel };
 
   var form = document.querySelector("[data-survey-form]");
   if (!form) { return; }
@@ -50,43 +61,92 @@
 
   // ---------- location ----------
   var latField = form.elements.latitude, lonField = form.elements.longitude;
-  var sourceField = form.elements.location_source, accField = form.elements.gps_accuracy_m;
-  var gpsButton = el("[data-use-gps]"), gpsStatus = el("[data-gps-status]"), accText = el("[data-accuracy]");
+  var methodField = form.elements.location_method, accField = form.elements.gps_accuracy_m, locIdField = form.elements.location_fetch_id;
+  var geoButton = el("[data-use-geolocation]"), ipButton = el("[data-ip-location]");
+  var gpsStatus = el("[data-gps-status]"), sourceText = el("[data-location-source]");
 
-  function showAccuracy() {
-    if (sourceField.value === "phone" && accField.value) {
-      var acc = parseFloat(accField.value);
-      accText.textContent = "GPS fix: accuracy about " + Math.round(acc) + " m" + (acc > 100 ? ". That is low; consider trying again in the open." : ".");
-    } else if (latField.value || lonField.value) {
-      accText.textContent = "Coordinates entered manually (no GPS accuracy).";
-    } else { accText.textContent = ""; }
+  function showLocationSource() {
+    sourceText.textContent = locationLabel(methodField.value, parseFloat(accField.value), !!(latField.value || lonField.value));
   }
-  showAccuracy();
+  showLocationSource();
 
   [latField, lonField].forEach(function (field) {
-    field.addEventListener("input", function () {   // typing over a GPS fix makes it a manual location
-      sourceField.value = "manual"; accField.value = ""; showAccuracy();
+    field.addEventListener("input", function () {   // typing over a fix makes it a manual entry
+      methodField.value = "manual"; accField.value = ""; locIdField.value = ""; showLocationSource();
     });
   });
 
-  if (!secure || !navigator.geolocation) {
-    gpsButton.disabled = true;
-    gpsStatus.textContent = "GPS and the microphone need a secure page (HTTPS) or localhost. Type the coordinates instead, or see the README to set up HTTPS.";
+  if (!navigator.geolocation) {
+    geoButton.disabled = true;
+    gpsStatus.textContent = "This browser has no location support. Type the coordinates instead.";
+  } else if (!secure) {
+    geoButton.disabled = true;
+    gpsStatus.textContent = "Location needs a secure page (HTTPS or localhost). On this laptop open http://127.0.0.1:5000 instead of the network address, or type the coordinates.";
   }
-  gpsButton.addEventListener("click", function () {
-    gpsStatus.textContent = "Finding your position...";
+  geoButton.addEventListener("click", function () {
+    gpsStatus.textContent = "Asking the browser for this computer's location...";
     navigator.geolocation.getCurrentPosition(function (pos) {
       latField.value = pos.coords.latitude.toFixed(6);
       lonField.value = pos.coords.longitude.toFixed(6);
       accField.value = pos.coords.accuracy.toFixed(1);
-      sourceField.value = "phone";
+      methodField.value = "browser"; locIdField.value = "";
       gpsStatus.textContent = outsideUae(pos.coords.latitude, pos.coords.longitude)
-        ? "Position found, but it is outside the UAE. Check it is right." : "Position found.";
-      showAccuracy();
+        ? "Location found, but it is outside the UAE. Check it is right." : "Location found.";
+      showLocationSource();
     }, function (error) {
       gpsStatus.textContent = describeGeoError(error.code);
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
+
+  function postForm(url, fields) {
+    return fetch(url, { method: "POST", body: new URLSearchParams(fields), headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Unexpected answer from the server." }; }); });
+  }
+
+  if (ipButton) {
+    ipButton.addEventListener("click", function () {
+      gpsStatus.textContent = "Asking the location service (this sends this computer's public IP address)...";
+      postForm("/api/location/ip", {}).then(function (body) {
+        if (!body.ok) { gpsStatus.textContent = body.error; return; }
+        latField.value = String(body.latitude); lonField.value = String(body.longitude);
+        accField.value = ""; methodField.value = "ip"; locIdField.value = body.fetch_id;
+        gpsStatus.textContent = "Approximate location" + (body.place ? ": " + body.place : "") + ". " + body.note;
+        showLocationSource();
+      }).catch(function () { gpsStatus.textContent = "Could not reach the server."; });
+    });
+  }
+
+  // ---------- weather ----------
+  var weatherFields = Array.prototype.slice.call(form.querySelectorAll("[data-weather-field]"));
+  var fetchWeather = el("[data-fetch-weather]"), weatherStatus = el("[data-weather-status]"), weatherSource = el("[data-weather-source]");
+  var weatherIdField = form.elements.weather_fetch_id;
+
+  function showWeatherSource() {
+    var any = weatherFields.some(function (f) { return f.value.trim() !== ""; });
+    weatherSource.textContent = !any ? "none entered" : (weatherIdField.value ? "Online Weather" : "Manual Entry");
+  }
+  showWeatherSource();
+  weatherFields.forEach(function (f) {
+    f.addEventListener("input", function () { weatherIdField.value = ""; showWeatherSource(); });  // edited: no longer pure online data
+  });
+
+  if (fetchWeather) {
+    fetchWeather.addEventListener("click", function () {
+      if (!latField.value.trim() || !lonField.value.trim()) { weatherStatus.textContent = "Enter or find the coordinates first."; return; }
+      weatherStatus.textContent = "Asking the weather service...";
+      postForm("/api/weather", { latitude: latField.value, longitude: lonField.value }).then(function (body) {
+        if (!body.ok) { weatherStatus.textContent = body.error; return; }
+        var v = body.values;
+        form.elements.temperature_c.value = v.temperature_c == null ? "" : v.temperature_c;
+        form.elements.humidity_pct.value = v.humidity_pct == null ? "" : v.humidity_pct;
+        form.elements.pressure_hpa.value = v.pressure_hpa == null ? "" : v.pressure_hpa;
+        form.elements.weather_conditions.value = v.conditions || "";
+        weatherIdField.value = body.fetch_id;
+        weatherStatus.textContent = body.provider + (body.observed_at ? ". Observed " + body.observed_at.replace("T", " ") + " UTC." : ".");
+        showWeatherSource();
+      }).catch(function () { weatherStatus.textContent = "Could not reach the server. Enter the values manually."; });
+    });
+  }
 
   // ---------- microphone ----------
   var micButton = el("[data-mic-start]"), micClear = el("[data-mic-clear]");
@@ -98,7 +158,7 @@
       noiseResult.textContent = "";
       noiseResult.appendChild(document.createTextNode("Relative noise index: "));
       var strong = document.createElement("strong"); strong.textContent = noiseField.value;
-      noiseResult.appendChild(strong); noiseResult.appendChild(document.createTextNode(" / 100"));
+      noiseResult.appendChild(strong); noiseResult.appendChild(document.createTextNode(" / 100 (Laptop Microphone)"));
       micClear.hidden = false;
     } else { noiseResult.textContent = ""; micClear.hidden = true; }
   }
@@ -106,8 +166,8 @@
   micClear.addEventListener("click", function () { noiseField.value = ""; showNoise(); });
 
   // Level is computed here, in the browser. Audio is never recorded, stored or sent.
-  // The AudioContext is created straight away, inside the tap, because some browsers
-  // (iOS Safari) only allow that during a user gesture, not after the permission prompt.
+  // The AudioContext is created straight away, inside the click, because some browsers only
+  // allow that during a user gesture, not after the permission prompt.
   function measureNoise(ms) {
     var AC = window.AudioContext || window.webkitAudioContext;
     var ctx = new AC(), stream = null, timer = null;
@@ -142,25 +202,29 @@
     }, function (e) { cleanup(); throw e; });
   }
 
-  if (!secure || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     micButton.disabled = true;
-    noiseStatus.textContent = "The microphone needs a secure page (HTTPS) or localhost. You can skip the noise estimate.";
+    noiseStatus.textContent = "This browser cannot use the microphone here. You can skip the noise estimate.";
+  } else if (!secure) {
+    micButton.disabled = true;
+    noiseStatus.textContent = "The microphone needs a secure page (HTTPS or localhost). On this laptop open http://127.0.0.1:5000. You can skip the noise estimate.";
   }
   micButton.addEventListener("click", function () {
     micButton.disabled = true;
     noiseStatus.textContent = "Allow microphone access when asked...";
     measureNoise(5000).then(function (index) {
       noiseField.value = String(index);
-      noiseStatus.textContent = "Done. The level was calculated on this phone; no audio was kept.";
+      noiseStatus.textContent = "Done. The level was calculated in the browser; no audio was kept.";
       showNoise();
     }).catch(function () {
       noiseStatus.textContent = "Microphone not available, not allowed, or it gave no signal. The survey can continue without it.";
     }).then(function () { micButton.disabled = false; });
   });
 
-  // ---------- sensor ----------
+  // ---------- Arduino USB sensor ----------
   var chip = el("[data-sensor-status]"), rawText = el("[data-sensor-raw]"), ageText = el("[data-sensor-age]");
-  var msgText = el("[data-sensor-message]"), include = form.elements.include_sensor, seqField = form.elements.reading_seq;
+  var msgText = el("[data-sensor-message]"), warnText = el("[data-sensor-warning]");
+  var include = form.elements.include_sensor, seqField = form.elements.reading_seq;
   var touched = include.checked;
   include.addEventListener("change", function () { touched = true; });
 
@@ -172,6 +236,7 @@
     rawText.textContent = d.raw;
     ageText.textContent = d.age;
     msgText.textContent = snap.message;
+    warnText.textContent = snap.warning || "";
     if (d.seq !== "") { seqField.value = d.seq; }
     include.disabled = !d.canInclude;
     if (!d.canInclude) { include.checked = false; }

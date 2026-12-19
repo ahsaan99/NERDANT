@@ -131,7 +131,7 @@ def test_ranger_lists_survey_records_with_source_labels(client, db):
     html = client.get("/ranger").get_data(as_text=True)
     assert "Liwa Oasis" in html
     assert "54.5" in html
-    assert "badge-phone" in html and "badge-manual" in html
+    assert "Laptop Microphone" in html and "Manual Entry" in html
     assert "No survey records" not in html
 
 

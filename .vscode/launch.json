@@ -2,43 +2,42 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "NERDANT: run app",
+      "name": "NERDANT: run app (no sensor)",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/main.py",
       "console": "integratedTerminal"
     },
     {
-      "name": "NERDANT: run app (reachable from phone)",
+      "name": "NERDANT: simulated sensor",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "console": "integratedTerminal",
+      "env": {
+        "NERDANT_SENSOR_MODE": "simulated"
+      }
+    },
+    {
+      "name": "NERDANT: Arduino USB sensor on COM5",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "console": "integratedTerminal",
+      "env": {
+        "NERDANT_SENSOR_MODE": "serial",
+        "NERDANT_SERIAL_PORT": "COM5",
+        "NERDANT_SERIAL_BAUD": "115200"
+      }
+    },
+    {
+      "name": "NERDANT: run app (reachable from other devices)",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/main.py",
       "console": "integratedTerminal",
       "env": {
         "NERDANT_HOST": "0.0.0.0"
-      }
-    },
-    {
-      "name": "NERDANT: simulated sensor (phone access)",
-      "type": "debugpy",
-      "request": "launch",
-      "program": "${workspaceFolder}/main.py",
-      "console": "integratedTerminal",
-      "env": {
-        "NERDANT_HOST": "0.0.0.0",
-        "NERDANT_SENSOR_MODE": "simulated"
-      }
-    },
-    {
-      "name": "NERDANT: HC-05 sensor on COM5 (phone access)",
-      "type": "debugpy",
-      "request": "launch",
-      "program": "${workspaceFolder}/main.py",
-      "console": "integratedTerminal",
-      "env": {
-        "NERDANT_HOST": "0.0.0.0",
-        "NERDANT_SENSOR_MODE": "serial",
-        "NERDANT_SERIAL_PORT": "COM5"
       }
     }
   ]

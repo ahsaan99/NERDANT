@@ -4,7 +4,7 @@ import sqlite3
 
 from flask import current_app, g
 
-SCHEMA_VERSION = 3  # the number of the newest file in nerdant/migrations
+SCHEMA_VERSION = 4  # the number of the newest file in nerdant/migrations
 DATA_SOURCES = ("hardware", "phone", "manual", "simulated")
 
 

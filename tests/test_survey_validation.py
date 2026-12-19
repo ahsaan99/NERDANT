@@ -4,7 +4,7 @@ from nerdant.sensor import SensorBridge
 from nerdant.survey import validate_survey
 
 BASE = {"latitude": "23.13", "longitude": "53.77", "temperature_c": "41"}
-HW = '{"device":"NERDANT_MEGA","sensor":"MQ135","raw":350,"seq":1}'
+HW = '{"sensor":"MQ135","raw":350,"elapsed_ms":2000,"status":"ok"}'
 
 
 def check(form=None, sensor=None, **extra):
@@ -20,24 +20,24 @@ def test_minimal_manual_survey_is_valid():
     values, errors = check()
     assert errors == {}
     assert (values["latitude"], values["longitude"]) == (23.13, 53.77)
-    assert (values["location_source"], values["gps_accuracy_m"]) == ("manual", None)
+    assert (values["location_method"], values["gps_accuracy_m"]) == ("manual", None)
     assert (values["temperature_c"], values["env_source"]) == (41.0, "manual")
     assert (values["noise_index"], values["reading"], values["sensor_status"]) == (None, None, "none")
 
 
 def test_gps_location_keeps_its_accuracy():
-    values, errors = check(location_source="phone", gps_accuracy_m="12.5")
-    assert errors == {} and values["location_source"] == "phone" and values["gps_accuracy_m"] == 12.5
+    values, errors = check(location_method="browser", gps_accuracy_m="12.5")
+    assert errors == {} and values["location_method"] == "browser" and values["gps_accuracy_m"] == 12.5
 
 
 def test_manual_coordinates_never_carry_a_gps_accuracy():
-    values, _ = check(location_source="manual", gps_accuracy_m="12.5")
+    values, _ = check(location_method="manual", gps_accuracy_m="12.5")
     assert values["gps_accuracy_m"] is None
 
 
-@pytest.mark.parametrize("extra", [{"location_source": "phone"}, {"location_source": "phone", "gps_accuracy_m": "abc"},
-                                   {"location_source": "phone", "gps_accuracy_m": "-1"}, {"location_source": "satellite"}])
-def test_gps_location_needs_a_valid_accuracy(extra):
+@pytest.mark.parametrize("extra", [{"location_method": "browser"}, {"location_method": "browser", "gps_accuracy_m": "abc"},
+                                   {"location_method": "browser", "gps_accuracy_m": "-1"}, {"location_method": "satellite"}])
+def test_a_browser_location_needs_a_valid_accuracy(extra):
     assert "location" in errors_of(form=extra)
 
 
@@ -131,7 +131,7 @@ def test_warming_up_and_simulated_readings_get_their_own_status():
     sensor.handle_line('{"device":"X","sensor":"MQ135","raw":9,"status":"warming_up"}')
     assert check(sensor=sensor, include_sensor="1", reading_seq="1")[0]["sensor_status"] == "warming_up"
     sim = SensorBridge(mode="simulated")
-    sim._add({"device": "SIMULATED", "sensor": "MQ135", "raw": 9, "device_seq": None, "status": "ok"}, "simulated")
+    sim._add({"device": "SIMULATED", "sensor": "MQ135", "raw": 9, "elapsed_ms": None, "status": "ok"}, "simulated")
     assert check(sensor=sim, include_sensor="1", reading_seq="1")[0]["sensor_status"] == "simulated"
 
 
@@ -155,3 +155,30 @@ def test_a_stale_reading_is_refused():
     sensor.handle_line(HW)
     now[0] += 11
     assert "older than" in errors_of(sensor=sensor, include_sensor="1", reading_seq="1")["sensor"]
+
+
+def test_weather_conditions_alone_count_as_a_measurement_and_keep_their_source_note():
+    values, errors = check(form={"temperature_c": ""}, weather_conditions="Dusty", env_source_note="Looked outside")
+    assert errors == {} and values["weather_conditions"] == "Dusty" and values["weather_source"] == "manual"
+    assert values["env_source_note"] == "Looked outside"
+
+
+def test_weather_conditions_have_a_length_limit():
+    assert "weather_conditions" not in errors_of(weather_conditions="x" * 60)
+    assert "weather_conditions" in errors_of(weather_conditions="x" * 61)
+
+
+def test_a_reading_that_reports_a_wiring_fault_is_refused():
+    sensor = SensorBridge(mode="serial", port="COM9")
+    sensor.handle_line('{"sensor":"MQ135","raw":1023,"status":"fault"}')
+    error = errors_of(sensor=sensor, include_sensor="1", reading_seq="1")["sensor"]
+    assert "wiring fault" in error
+
+
+def test_an_unknown_location_method_is_rejected():
+    assert "location" in errors_of(location_method="teleport")
+
+
+def test_without_the_online_helper_nothing_can_be_labelled_online_or_ip():
+    values, _ = check(location_method="ip", location_fetch_id="abc", weather_fetch_id="abc")
+    assert values["location_method"] == "manual" and values["weather_source"] == "manual"

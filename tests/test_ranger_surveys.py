@@ -16,7 +16,7 @@ def add_survey(db, name="Dune A", lat=23.13, lon=53.77, gas=None, gas_source="ha
 
 def full_survey(db, name="Liwa Oasis"):
     return add_survey(db, name, gas=350, noise_index=52.5, temperature_c=41, humidity_pct=20, pressure_hpa=1009,
-                      location_source="phone", gps_accuracy_m=12, env_source_note="Weather app", sensor_status="live")
+                      location_method="browser", gps_accuracy_m=12, env_source_note="Weather app", sensor_status="live")
 
 
 def test_ranger_home_lists_environmental_surveys_with_latest_measurements(client, db):
@@ -24,14 +24,15 @@ def test_ranger_home_lists_environmental_surveys_with_latest_measurements(client
     html = client.get("/ranger").get_data(as_text=True)
     for text in ("Liwa Oasis", "23.13000", "53.77000", "12 m", "350", "52.5", "41", "20", "1009"):
         assert text in html, text
-    assert "badge-hardware" in html and "badge-phone" in html and "badge-manual" in html
+    for label in ("Arduino USB Sensor", "Laptop Microphone", "Manual Entry"):
+        assert label in html, label
     assert f'href="/ranger/surveys/{sid}"' in html and f'href="/map?survey={sid}"' in html
 
 
 def test_ranger_labels_simulated_sensor_data(client, db):
     add_survey(db, "Fake", gas=222, gas_source="simulated", sensor_status="simulated")
     html = client.get("/ranger").get_data(as_text=True)
-    assert "badge-simulated" in html and "222" in html
+    assert "Simulated Data" in html and "222" in html
 
 
 def test_ranger_marks_manual_coordinates_and_missing_values(client, db):
@@ -91,9 +92,9 @@ def test_clean_camp_ranger_features_still_work_alongside_surveys(client, db, det
 
 
 def test_surveys_made_through_the_form_appear_in_ranger_mode(client, sensor):
-    sensor.handle_line('{"device":"NERDANT_MEGA","sensor":"MQ135","raw":333,"seq":1}')
-    client.post("/map/survey", data={"latitude": "23.1", "longitude": "53.7", "location_source": "phone", "gps_accuracy_m": "9",
+    sensor.handle_line('{"sensor":"MQ135","raw":333,"elapsed_ms":2000}')
+    client.post("/map/survey", data={"latitude": "23.1", "longitude": "53.7", "location_method": "browser", "gps_accuracy_m": "9",
                                       "include_sensor": "1", "reading_seq": "1", "noise_index": "44", "temperature_c": "40",
                                       "location_name": "Form survey"})
     html = client.get("/ranger").get_data(as_text=True)
-    assert "Form survey" in html and "333" in html and "44" in html and "badge-hardware" in html
+    assert "Form survey" in html and "333" in html and "44" in html and "Arduino USB Sensor" in html

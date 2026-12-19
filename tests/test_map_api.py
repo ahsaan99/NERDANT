@@ -43,13 +43,15 @@ def test_every_survey_is_returned_even_without_measurements(client, db):
     add_survey(db)  # location only
     add_survey(db, lat=23.2, lon=53.8, gas=412, noise_index=44.0, temperature_c=39.5, humidity_pct=20,
                pressure_hpa=1009, env_source_note="Weather app", env_observed_at="2026-12-12T10:00",
-               location_source="phone", gps_accuracy_m=9.5, sensor_status="live", location_name="Dune 2", notes="Windy")
+               location_method="browser", gps_accuracy_m=9.5, sensor_status="live", location_name="Dune 2", notes="Windy",
+               weather_source="online", weather_conditions="Clear sky")
     surveys = api(client).get_json()["surveys"]
     assert len(surveys) == 2
     full = next(s for s in surveys if s["location_name"] == "Dune 2")
     assert full["gas"] == {"raw": 412, "source": "hardware", "recorded_at": full["gas"]["recorded_at"], "warming_up": False, "device": "NERDANT_MEGA"}
     assert (full["noise_index"], full["temperature_c"], full["humidity_pct"], full["pressure_hpa"]) == (44.0, 39.5, 20, 1009)
-    assert (full["gps_accuracy_m"], full["location_source"], full["env_source_note"], full["notes"]) == (9.5, "phone", "Weather app", "Windy")
+    assert (full["gps_accuracy_m"], full["location_method"], full["env_source_note"], full["notes"]) == (9.5, "browser", "Weather app", "Windy")
+    assert (full["weather_source"], full["weather_conditions"]) == ("online", "Clear sky") and "location_source" not in full
     assert full["created_at"] and full["id"] and (full["latitude"], full["longitude"]) == (23.2, 53.8)
     empty = next(s for s in surveys if s["location_name"] is None)
     assert empty["gas"] is None and empty["noise_index"] is None and empty["temperature_c"] is None
@@ -123,10 +125,38 @@ def test_layer_descriptions_are_served_with_the_data(client):
 def test_map_page_structure(client):
     html = client.get("/map").get_data(as_text=True)
     assert 'id="map"' in html and 'id="map-root"' in html
-    for asset in ("vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js", "vendor/leaflet-heat/leaflet-heat.js", "js/map.js"):
+    for asset in ("vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js", "vendor/leaflet-heat/leaflet-heat.js",
+                  "js/charts.js", "js/dashboard.js", "js/map.js"):
         assert asset in html
     assert "OpenStreetMap" in html and 'data-min-heat="5"' in html
     assert 'href="/map/survey"' in html
+
+
+def test_dashboard_shows_the_arduino_usb_status_before_any_script_runs(client, sensor):
+    html = client.get("/map").get_data(as_text=True)
+    for hook in ("data-sensor-dashboard", "data-dash-conn", "data-dash-port", "data-dash-raw", "data-dash-warm",
+                 "data-dash-last", "data-dash-warning", "data-live-chart", "data-history-chart", "data-history-table",
+                 "data-port-select", "data-port-apply"):
+        assert hook in html, hook
+    assert "COM9 @ 115200 baud" in html and "Disconnected" in html or "Starting" in html
+    sensor.handle_line('{"sensor":"MQ135","raw":351,"elapsed_ms":2000,"status":"warming_up"}')
+    html = client.get("/map").get_data(as_text=True)
+    assert "351" in html and "Arduino USB Sensor" in html and "Warming up" in html and sensor.snapshot()["last_received_at"] in html
+
+
+def test_dashboard_labels_simulated_readings(tmp_path, detector):
+    from nerdant import create_app
+    from nerdant.sensor import SensorBridge
+    sim = SensorBridge(mode="simulated")
+    sim._add({"device": "SIMULATED", "sensor": "MQ135", "raw": 333, "elapsed_ms": None, "status": "ok"}, "simulated")
+    app = create_app(db_path=str(tmp_path / "d.db"), detector=detector, sensor=sim, start_sensor=False)
+    html = app.test_client().get("/map").get_data(as_text=True)
+    assert "Simulated Data" in html and "333" in html and "Arduino USB Sensor" not in html
+
+
+def test_the_latest_endpoint_carries_the_display_description(client, sensor):
+    body = client.get("/api/sensor/latest").get_json()
+    assert set(body["display"]) == {"label", "kind", "port_text", "warmup_text"}
 
 
 def test_map_page_offers_every_layer_and_filter(client):

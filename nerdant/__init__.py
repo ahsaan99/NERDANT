@@ -8,11 +8,12 @@ from .cleanup import DEFAULT_THRESHOLD
 from .clean_camp import register_clean_camp
 from .detector import load_detector
 from .routes import register_routes
-from .sensor import sensor_from_env
+from .online import IP_LOCATION_URL, OnlineServices
+from .sensor import list_serial_ports, sensor_from_env
 from .survey_routes import register_survey
 
 
-def create_app(db_path=None, detector=None, sensor=None, start_sensor=True):
+def create_app(db_path=None, detector=None, sensor=None, start_sensor=True, list_ports=None, online=None):
     app = Flask(__name__)
     app.config["DATABASE"] = db_path or os.path.join(app.instance_path, "nerdant.db")
     data_dir = os.path.dirname(os.path.abspath(app.config["DATABASE"]))
@@ -35,6 +36,11 @@ def create_app(db_path=None, detector=None, sensor=None, start_sensor=True):
     sensor = sensor or sensor_from_env(os.environ)
     app.extensions["sensor"] = sensor
     app.config["START_SENSOR"] = start_sensor
+    app.extensions["list_ports"] = list_ports or list_serial_ports
+    app.extensions["online"] = online or OnlineServices(
+        enabled=os.environ.get("NERDANT_ONLINE_SERVICES", "on").strip().lower() != "off",
+        ip_url=os.environ.get("NERDANT_IP_LOCATION_URL", IP_LOCATION_URL),
+    )
     atexit.register(sensor.stop)
 
     db.init_app(app)

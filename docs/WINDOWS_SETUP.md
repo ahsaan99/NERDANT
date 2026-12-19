@@ -1,10 +1,12 @@
-# Windows 10 setup: sensor, Bluetooth, phone, HTTPS
+# Windows 10 setup: Arduino over USB, and the live demonstration
 
 This guide covers the hardware side of Stage 3. For installing Python and VS Code, see the main `README.md`. **No step here has been run on real hardware or on Windows 10 by the author**; the exact menu wording may differ slightly on your PC.
 
-You can use the whole app **without any hardware** (section 11), so start there if you want to see it working first.
+The demonstration runs **entirely on the laptop**: the Arduino is connected by a USB cable, and the browser on the same laptop provides the location, microphone and the dashboard. No phone, Bluetooth or wireless module is needed.
 
-## 1. Python packages
+You can run the whole app **without any hardware** (section 9), so start there if you want to see it working first.
+
+## 1. Install the Python packages
 
 In the VS Code terminal, with `.venv` active:
 
@@ -13,60 +15,44 @@ python -m pip install -r requirements.txt
 python -m pip install -r requirements-hardware.txt
 ```
 
-`requirements-hardware.txt` installs `pyserial`, which reads the Bluetooth COM port. It is only needed for real sensor readings.
+`requirements-hardware.txt` installs `pyserial`, which reads the Arduino's COM port. It is only needed for real sensor readings.
 
-## 2. Install the Arduino IDE
+## 2. Install the Arduino IDE and upload the firmware (once)
 
 1. Download the **Arduino IDE 2.x** for Windows from <https://www.arduino.cc/en/software> and install it.
-2. Plug in the Mega with its USB cable. Windows normally installs the driver itself. Some Mega clones use a CH340 chip and need the CH340 driver.
+2. Wire the MQ-135 as shown in `docs\WIRING.md` and connect the Mega to the laptop with the USB cable. Windows normally installs the driver itself. Some Mega clones use a CH340 chip and need the CH340 driver.
+3. In the Arduino IDE open **Tools > Board > Arduino AVR Boards > Arduino Mega or Mega 2560**.
+4. Open **Tools > Processor** and choose **ATmega2560 (Mega 2560)**.
+5. Open **Tools > Port** and choose the Arduino's COM port (for example `COM5`).
+6. Open `firmware\nerdant_mega_mq135\nerdant_mega_mq135.ino` with **File > Open**, then click **Verify** (tick) and **Upload** (arrow).
 
-## 3. Select the Arduino Mega 2560
+The firmware stays on the Arduino. You only repeat this if you change it.
 
-1. In the Arduino IDE open **Tools > Board > Arduino AVR Boards > Arduino Mega or Mega 2560**.
-2. Open **Tools > Processor** and choose **ATmega2560 (Mega 2560)**.
-3. Open **Tools > Port** and choose the COM port that appears when the Mega is plugged in (for example `COM3`). This is the **USB** port, not the Bluetooth one.
+**Do not leave the Serial Monitor open.** If you want to look at the raw output, open **Tools > Serial Monitor** at **115200 baud**, look, and then **close it** before starting NERDANT. Only one program can use the COM port at a time.
 
-## 4. Upload the firmware
-
-1. Wire the circuit as in `docs\WIRING.md` (the HC-05 can stay connected during upload; it uses `Serial1`).
-2. In the Arduino IDE choose **File > Open** and open `firmware\nerdant_mega_mq135\nerdant_mega_mq135.ino`.
-3. Click **Verify** (tick), then **Upload** (arrow).
-4. Open **Tools > Serial Monitor** and set **115200 baud**. Every 2 seconds you should see a line like:
-
-```
-{"device":"NERDANT_MEGA","sensor":"MQ135","raw":350,"seq":12,"status":"warming_up"}
-```
-
-`status` is `warming_up` for the first 2 minutes and `ok` afterwards. If `raw` sits at 0 or 1023, check the MQ-135 wiring.
-
-## 5. Pair the HC-05 with Windows
-
-1. Power the Mega. The HC-05's LED should blink (usually quickly while it is waiting for a connection).
-2. Open **Settings > Devices > Bluetooth & other devices**, turn Bluetooth on, and choose **Add Bluetooth or other device > Bluetooth**.
-3. Pick **HC-05** and enter the PIN **1234** (some modules use **0000**).
-4. An HC-05 can only be connected to one device at a time, so make sure your phone is not paired to it.
-
-## 6. Find the Bluetooth COM port
+## 3. Find the Arduino's COM port
 
 Any one of these works:
 
-- **Settings > Devices > Bluetooth & other devices**, then under *Related settings* choose **More Bluetooth options**, open the **COM Ports** tab, and note the port whose direction is **Outgoing** for HC-05 (for example `COM5`). Ignore the *Incoming* one.
-- **Device Manager** (right-click Start) > **Ports (COM & LPT)** > *Standard Serial over Bluetooth link (COMx)*.
+- Open **Device Manager** (right-click the Start button), expand **Ports (COM & LPT)** and look for **Arduino Mega 2560 (COM5)** (a clone may show as **USB-SERIAL CH340 (COM5)**). Unplug and re-plug the USB cable to see which entry appears and disappears.
 - In the terminal: `python -m serial.tools.list_ports -v`
+- Later, in NERDANT's dashboard, open **Change serial port** to see the detected ports.
 
-If the COM port number changes later, repeat this step.
+Do not assume it is `COM5`. The number depends on your PC and can change if you use a different USB port.
 
-## 7. Check the link before starting NERDANT
+## 4. Check the link before starting NERDANT
+
+Close the Arduino Serial Monitor, then:
 
 ```powershell
 python tools\serial_check.py COM5
 ```
 
-Use your own port. It listens for 20 seconds and prints each reading NERDANT would accept, and counts rejected lines. Opening the port the first time can take a few seconds. You should see lines like `NERDANT_MEGA MQ135 raw=350 seq=12 status=warming_up`.
+Use your own port. It listens for 20 seconds, prints each reading NERDANT would accept, and counts rejected lines. Opening the port restarts the Arduino, so the first line can take a few seconds. You should see lines like `ARDUINO_MEGA MQ135 raw=245 elapsed_ms=2000 status=warming_up`.
 
 If it fails, see the troubleshooting table below.
 
-## 8. Configure the COM port in NERDANT and start the app
+## 5. Configure the COM port in NERDANT and start the app
 
 ```powershell
 $env:NERDANT_SENSOR_MODE="serial"
@@ -74,85 +60,99 @@ $env:NERDANT_SERIAL_PORT="COM5"
 python main.py
 ```
 
-Or in VS Code press **F5** and choose **NERDANT: HC-05 sensor on COM5 (phone access)**; edit the port in `.vscode\launch.json` first if yours differs.
+The baud rate defaults to 115200, which the firmware uses. Only set `NERDANT_SERIAL_BAUD` if you changed the firmware.
 
-To keep the setting for new terminals: `setx NERDANT_SENSOR_MODE serial` and `setx NERDANT_SERIAL_PORT COM5`, then open a new terminal.
+Or in VS Code press **F5** and choose **NERDANT: Arduino USB sensor on COM5**; edit the port in `.vscode\launch.json` first if yours differs.
 
-If you changed the HC-05's data baud rate, also set `NERDANT_SERIAL_BAUD`. The default is 9600, which is the HC-05's factory data rate.
+To keep the settings for new terminals: `setx NERDANT_SENSOR_MODE serial` and `setx NERDANT_SERIAL_PORT COM5`, then open a new terminal.
 
-Open `http://127.0.0.1:5000/map/survey`. The *Gas sensor* panel should say **Connected** with a number that changes. NERDANT keeps trying to reconnect if the Bluetooth link drops.
+## 6. Confirm that readings are arriving
 
-## 9. Use the app from your phone (same Wi-Fi)
+Open <http://127.0.0.1:5000/map> in Chrome or Edge on the same laptop. In the **Arduino USB connection** panel you should see:
 
-The laptop does both jobs: Bluetooth to the Arduino, and Wi-Fi to the phone.
+- **Connected** (green), and the port with its baud rate, for example `COM5 @ 115200 baud`
+- the **latest MQ-135 raw reading**, a number that changes, labelled **Arduino USB Sensor**
+- **Sensor warm-up**: *Warming up* for the first 2 minutes, then *Ready*
+- **Last data received**: a time and "(N s ago)", counting up between readings
+- a line chart that fills in as readings arrive
 
-1. Start with `NERDANT_HOST` set so the server accepts other devices:
-   ```powershell
-   $env:NERDANT_HOST="0.0.0.0"
-   ```
-   (The two VS Code "phone access" profiles already do this.)
-2. Run `ipconfig` and note the **IPv4 Address**, for example `192.168.1.25`.
-3. When Windows Defender Firewall asks, allow Python on **Private networks**.
-4. On the phone, on the same Wi-Fi, open `http://192.168.1.25:5000/map`.
+If the readings stop, NERDANT shows a warning ("No new reading for N s") and the status changes. If the cable is unplugged it says **Disconnected** and reconnects by itself when the cable is back.
 
-Only do this on a network you trust. NERDANT has no login. **Do not expose it to the internet.**
+To switch to a different COM port without restarting, open **Change serial port** in that panel.
 
-## 10. HTTPS for GPS and microphone
+## 7. Take a survey on the laptop
 
-Phone browsers only allow GPS and microphone on a **secure page**: HTTPS, or `localhost`. Plain `http://192.168.1.25:5000` is not secure, so the survey page will say so, disable those two buttons, and still let you type coordinates and weather values.
+1. Open **New survey** from the dashboard.
+2. **Location**: *Use this computer's location* asks the browser for permission. Many laptops have no GPS, so Windows estimates the position from Wi-Fi, which is less precise and can fail. The accuracy is shown. If it fails, or the permission is denied, type the coordinates. *Estimate from internet connection* gives an approximate position (often kilometres off) from your public IP address and is labelled **Approximate IP Location**, never GPS.
+3. **Gas sensor**: the live reading appears. Tick *Include this reading* to save it. A stale reading, or a reading that reports a wiring fault, cannot be saved.
+4. **Noise**: *Measure for 5 seconds* uses the laptop microphone after permission. The relative index is calculated in the browser and no audio is recorded or sent.
+5. **Weather**: type the values, or press *Get online weather for these coordinates*. Online values are labelled **Online Weather**; anything you type, or edit afterwards, is labelled **Manual Entry**.
+6. **Save survey**. Repeat at the next place.
 
-Choose one:
+If Windows blocks them, allow access in **Settings > Privacy > Location** (turn on Location for this device and allow desktop apps) and **Settings > Privacy > Microphone** (allow desktop apps), and allow the site in the browser (the icon next to the address).
 
-**A. Temporary self-signed certificate (simplest).**
-```powershell
-python -m pip install -r requirements-https.txt
-$env:NERDANT_HOST="0.0.0.0"
-$env:NERDANT_SSL_ADHOC="1"
-python main.py
-```
-Open `https://192.168.1.25:5000/map/survey` on the phone. The browser warns the certificate is not trusted; choose **Advanced** and continue. Whether GPS and microphone then work depends on the phone's browser, so please test it.
+Because you use `http://127.0.0.1:5000`, the browser treats the page as secure, so **no HTTPS setup is needed on the laptop**.
 
-**B. Chrome on Android, development only.** Open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add `http://192.168.1.25:5000`, set it to **Enabled** and relaunch Chrome. Never leave this on for general browsing.
+## 8. Online services (optional)
 
-**C. A trusted local certificate** made with the `mkcert` tool (the phone must trust its root certificate). Then use `NERDANT_SSL_CERT` and `NERDANT_SSL_KEY`.
+Two buttons use the internet, only when you press them:
 
-**D. No HTTPS at all:** type the coordinates and weather values. Everything else still works.
+- **Online weather** sends the coordinates to Open-Meteo.
+- **Estimate from internet connection** sends this computer's public IP address to a location service (ipwho.is).
 
-## 11. Simulated mode (no hardware)
+The map background also loads from OpenStreetMap. To switch the two buttons off completely (for an offline demonstration): `$env:NERDANT_ONLINE_SERVICES="off"`. Manual entry always works.
+
+## 9. Simulated mode (no hardware)
 
 ```powershell
 $env:NERDANT_SENSOR_MODE="simulated"
 python main.py
 ```
 
-Or press **F5** and choose **NERDANT: simulated sensor (phone access)**. The simulator produces made-up gas readings. They are labelled **SIMULATED** on screen, stored as `simulated`, shown with a purple label, and can be filtered out on the map ("Real sensor readings only"). They can never be mistaken for real readings.
+Or press **F5** and choose **NERDANT: simulated sensor**. The simulator produces made-up gas readings. They are labelled **SIMULATED** and **Simulated Data**, stored as `simulated`, shown in purple, and can be filtered out on the map ("Real sensor readings only"). They can never be mistaken for real readings.
+
+## A suggested 5-minute demonstration
+
+1. Start NERDANT with the Arduino connected (section 5) and open the dashboard.
+2. Show the connection panel and the live chart; breathe near the sensor to show the reading react.
+3. Open **New survey**, press *Use this computer's location* (or type coordinates), tick the sensor reading, measure noise, get online weather, and save.
+4. Return to the dashboard: the new point on the map, the history chart and the history table, with their source labels.
+5. Change the layer and filters, and switch on the heat estimate once there are 5 or more surveys.
+6. Open **Ranger Mode** to show the survey list and the Clean Camp reports.
 
 ## Troubleshooting
 
 | Problem | Try |
 |---|---|
-| `serial_check` says *Cannot open COM5* | Wrong port number (repeat step 6), HC-05 not paired, HC-05 out of range or unpowered, or another program already has the port open (close any serial monitor or other copy of NERDANT). |
-| The first connection takes many seconds, or times out | Normal for Bluetooth on Windows. NERDANT keeps retrying every few seconds. |
-| Connected, but "No recent reading" | The Arduino is not sending. Open the Arduino Serial Monitor (115200) and check lines appear. Check HC-05 TXD goes to RX1 (pin 19). Check the baud rate (9600). |
-| Lines arrive but all are *rejected* | The baud rate does not match, or the wiring is crossed. `serial_check` shows what was rejected. |
-| HC-05 pairs, but no COM port appears | Open **More Bluetooth options > COM Ports** and look for an Outgoing port. Remove the device and pair it again. |
+| "in use by another program" / *Access is denied* | Another program owns the port. Close the **Arduino Serial Monitor**, Arduino IDE's upload window, `serial_check.py`, or a second copy of NERDANT. NERDANT connects by itself once the port is free. |
+| "that port does not exist" | Wrong COM number, or the cable is unplugged. Check Device Manager (section 3) and use **Change serial port**. |
+| No port appears in Device Manager | Try another USB cable (some are charge-only) and another USB port. Install the CH340 driver for clones. |
+| Connected, but "No recent data" | The Arduino is not sending. Check the firmware is uploaded and the baud rate is 115200. Press the Arduino's reset button. |
+| Lines arrive but are all rejected | The baud rate does not match the firmware (115200), or the firmware is not this project's. `serial_check.py` shows what was rejected. |
+| The warm-up label keeps restarting | Opening the COM port restarts the Mega (normal). It starts counting again each time NERDANT connects. |
+| Gas value stuck at 0 or 1023, or "Possible wiring fault" | MQ-135 wiring (AO to A0, VCC 5V, GND) or the sensor is unpowered. |
+| Gas value drifts a lot, or the Arduino resets | The sensor is still warming up, or the USB supply is weak. Use a direct laptop port or a powered hub. |
 | `pyserial is not installed` | `python -m pip install -r requirements-hardware.txt` |
-| Gas value stuck at 0 or 1023 | MQ-135 wiring (AO to A0, VCC 5 V, GND), or the sensor is not powered. |
-| Gas value drifts a lot | The sensor is still warming up, or the supply is weak. Wait, and use a good supply. |
-| Phone cannot open the page | Same Wi-Fi? `NERDANT_HOST=0.0.0.0`? Firewall allowed Python on Private networks? Correct IPv4 address? |
-| GPS or microphone button is disabled | The page is not secure. See section 10, or type the values. |
+| *Use this computer's location* fails | Allow Location in Windows privacy settings and for the site in the browser. Many laptops have no GPS; the Wi-Fi based estimate can fail. Type the coordinates instead. |
+| Microphone button greyed out or no sound | Allow the microphone in Windows privacy settings and for the site. Open the page as `http://127.0.0.1:5000`, not the network address. |
+| Online buttons say "Could not reach ..." | The laptop is offline or the service is down. Type the values or coordinates instead. |
 
 ## Physical hardware test checklist (not yet done)
 
 Tick these off on real hardware. Until then, treat the hardware path as **untested**.
 
 - [ ] Wiring checked against `docs\WIRING.md` before applying power
-- [ ] Firmware uploads; Serial Monitor shows a JSON line every 2 s
+- [ ] Firmware uploads; the Serial Monitor (115200) shows a JSON line every 2 s, then is closed
 - [ ] `raw` responds when you breathe near the sensor, then settles again
 - [ ] `status` changes from `warming_up` to `ok` after about 2 minutes
-- [ ] HC-05 pairs and a COM port is found
+- [ ] Device Manager shows the Arduino's COM port
 - [ ] `tools\serial_check.py` shows readings
-- [ ] The survey page shows **Connected** with a changing value
-- [ ] Moving the HC-05 far away or unplugging it shows **Not connected**, and it reconnects when restored
-- [ ] A survey saved with the reading appears on the map with a "Sensor" label
-- [ ] GPS and microphone work from your phone (with your chosen HTTPS option)
+- [ ] The dashboard shows **Connected**, the port, a changing value and a "last data" time
+- [ ] Unplugging the USB cable shows **Disconnected**; plugging it back reconnects by itself
+- [ ] Leaving another program on the port shows the "in use by another program" message
+- [ ] A survey saved with the reading appears on the map with an "Arduino USB Sensor" label
+- [ ] Browser location and the microphone work on your laptop (or the manual fallback is used)
+
+## Other devices (optional, not needed for this demonstration)
+
+NERDANT can still be opened from another device on your network by starting with `NERDANT_HOST=0.0.0.0` (the Stage 1 and 2 instructions in the README). That is not used here. Browsers only allow location and the microphone on HTTPS or `localhost`, so other devices would need HTTPS (`NERDANT_SSL_ADHOC=1`). NERDANT has no login: never expose it to the internet.

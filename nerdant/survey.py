@@ -50,7 +50,11 @@ def _number(text):
     return value
 
 
-def validate_survey(form, sensor):
+def _close(a, b, tolerance=1e-6):
+    return a is not None and b is not None and abs(a - b) <= tolerance
+
+
+def validate_survey(form, sensor, online=None):
     """Check a submitted survey. Returns (values, errors); errors maps field -> message."""
     errors = {}
 
@@ -81,19 +85,27 @@ def validate_survey(form, sensor):
         "longitude": number("longitude", "Longitude", -180, 180, required=True),
     }
 
-    source = (form.get("location_source") or "manual").strip()
+    method = (form.get("location_method") or "manual").strip()
     accuracy = None
-    if source not in ("phone", "manual"):
-        errors["location"] = "Unknown location source."
-    elif source == "phone":
+    if method not in ("browser", "ip", "manual"):
+        errors["location"] = "Unknown location method."
+        method = "manual"
+    elif method == "browser":
         try:
             accuracy = _number(form.get("gps_accuracy_m"))
         except ValueError:
             accuracy = None
         if accuracy is None or not 0 <= accuracy <= 100000:
-            errors["location"] = "A GPS location needs a valid accuracy. Press 'Use my GPS' again, or type the coordinates."
+            errors["location"] = "A browser location needs a valid accuracy. Press 'Use this computer's location' again, or type the coordinates."
             accuracy = None
-    values.update(location_source=source if source in ("phone", "manual") else "manual", gps_accuracy_m=accuracy)
+    elif method == "ip":
+        # Only labelled as an approximate IP location while it still matches what the service returned.
+        found = online.recall("location", form.get("location_fetch_id")) if online else None
+        if not (found and _close(found["latitude"], values["latitude"]) and _close(found["longitude"], values["longitude"])):
+            method = "manual"
+    else:
+        method = "manual"
+    values.update(location_method=method, gps_accuracy_m=accuracy, location_source="phone" if method == "browser" else "manual")
     values["location_name"] = text("location_name", "Location name", 80)
     values["notes"] = text("notes", "Notes", 500)
 
@@ -101,17 +113,25 @@ def validate_survey(form, sensor):
     for field, (label, low, high, unit) in MEASUREMENT_LIMITS.items():
         values[field] = number(field, label, low, high, unit)
 
-    manual = [values[f] for f in MEASUREMENT_LIMITS]
-    has_manual = any(v is not None for v in manual)
+    conditions = text("weather_conditions", "Weather conditions", 60)
+    values["weather_conditions"] = conditions
+    has_weather = conditions is not None or any(values[f] is not None for f in MEASUREMENT_LIMITS)
     values["env_source"] = "manual"
-    values["env_source_note"] = text("env_source_note", "Source note", 120) if has_manual else None
+    values["weather_source"] = "manual"
+    values["env_source_note"] = text("env_source_note", "Source note", 120) if has_weather else None
     values["env_observed_at"] = None
     observed = (form.get("env_observed_at") or "").strip()
-    if has_manual and observed:
+    if has_weather and observed:
         try:
             values["env_observed_at"] = datetime.fromisoformat(observed).isoformat(timespec="minutes")
         except ValueError:
             errors["env_observed_at"] = "Observation time is not valid."
+    # Only labelled "online" while every saved value still equals what the service returned.
+    fetched = online.recall("weather", form.get("weather_fetch_id")) if (online and has_weather) else None
+    if fetched and _same_weather(fetched, values):
+        values.update(weather_source="online", env_source_note=fetched["provider"], env_observed_at=fetched["observed_at"])
+    if not has_weather:
+        values["env_source_note"] = values["env_observed_at"] = None
 
     reading = None
     if form.get("include_sensor") == "1":
@@ -121,7 +141,11 @@ def validate_survey(form, sensor):
             errors["sensor"] = "No sensor reading was selected. Wait for a reading to appear, or untick the box."
         else:
             reading = sensor.get_reading(seq)
-            if reading is None:
+            if reading is not None and reading["fault"]:
+                errors["sensor"] = ("The sensor is reporting a possible wiring fault, so this reading cannot be saved. "
+                                    "Check the MQ-135 wiring.")
+                reading = None
+            elif reading is None:
                 errors["sensor"] = "That sensor reading is no longer available. Wait for a new one, or untick the box."
             elif reading["age_s"] > sensor.max_age:
                 errors["sensor"] = (f"The sensor reading is older than {sensor.max_age:g} seconds. "
@@ -136,24 +160,33 @@ def validate_survey(form, sensor):
     else:
         values["sensor_status"] = "warming_up" if reading["warming_up"] else "live"
 
-    if reading is None and values["noise_index"] is None and not has_manual:
+    if reading is None and values["noise_index"] is None and not has_weather:
         errors["measurements"] = "Add at least one measurement: a sensor reading, a noise estimate, or a manual value."
     return values, errors
+
+
+def _same_weather(fetched, values):
+    """True when every submitted weather value equals what the service returned (blank is fine)."""
+    for key in ("temperature_c", "humidity_pct", "pressure_hpa"):
+        if values[key] is not None and not _close(values[key], fetched.get(key)):
+            return False
+    return values["weather_conditions"] is None or values["weather_conditions"] == fetched.get("conditions")
 
 
 def create_survey(db, v):
     """Save a validated survey (and its sensor reading, if any). Returns the survey id."""
     survey_id = db.execute(
-        "INSERT INTO surveys (location_name, latitude, longitude, location_source, gps_accuracy_m, noise_index,"
-        " temperature_c, humidity_pct, pressure_hpa, env_source, env_source_note, env_observed_at, notes,"
-        " sensor_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (v["location_name"], v["latitude"], v["longitude"], v["location_source"], v["gps_accuracy_m"],
-         v["noise_index"], v["temperature_c"], v["humidity_pct"], v["pressure_hpa"], v["env_source"],
-         v["env_source_note"], v["env_observed_at"], v["notes"], v["sensor_status"]),
+        "INSERT INTO surveys (location_name, latitude, longitude, location_source, location_method, gps_accuracy_m,"
+        " noise_index, temperature_c, humidity_pct, pressure_hpa, env_source, weather_source, weather_conditions,"
+        " env_source_note, env_observed_at, notes, sensor_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (v["location_name"], v["latitude"], v["longitude"], v["location_source"], v["location_method"],
+         v["gps_accuracy_m"], v["noise_index"], v["temperature_c"], v["humidity_pct"], v["pressure_hpa"],
+         v["env_source"], v["weather_source"], v["weather_conditions"], v["env_source_note"],
+         v["env_observed_at"], v["notes"], v["sensor_status"]),
     ).lastrowid
     reading = v["reading"]
     if reading:
-        meta = {"device": reading["device"], "device_seq": reading["device_seq"], "bridge_seq": reading["seq"],
+        meta = {"device": reading["device"], "elapsed_ms": reading["elapsed_ms"], "bridge_seq": reading["seq"],
                 "warming_up": reading["warming_up"], "bridge_state": v["bridge_state"]}
         db.execute(
             "INSERT INTO sensor_readings (survey_id, module, sensor, value, unit, recorded_at, data_source, meta)"
@@ -179,12 +212,13 @@ def survey_dict(row):
                "warming_up": bool(meta.get("warming_up")), "device": meta.get("device")}
     return {
         "id": row["id"], "location_name": row["location_name"], "latitude": row["latitude"],
-        "longitude": row["longitude"], "location_source": row["location_source"],
+        "longitude": row["longitude"], "location_method": row["location_method"],
         "gps_accuracy_m": row["gps_accuracy_m"], "created_at": row["created_at"], "gas": gas,
         "sensor_status": row["sensor_status"], "noise_index": row["noise_index"],
         "noise_source": row["noise_source"], "temperature_c": row["temperature_c"],
         "humidity_pct": row["humidity_pct"], "pressure_hpa": row["pressure_hpa"],
-        "env_source": row["env_source"], "env_source_note": row["env_source_note"],
+        "weather_source": row["weather_source"], "weather_conditions": row["weather_conditions"],
+        "env_source_note": row["env_source_note"],
         "env_observed_at": row["env_observed_at"], "notes": row["notes"],
     }
 

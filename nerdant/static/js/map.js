@@ -37,6 +37,9 @@
 
   function round1(n) { return String(Math.round(n * 10) / 10); }
 
+  var SOURCE = { arduino: "Arduino USB Sensor", simulated: "Simulated Data", browser: "Laptop Geolocation", ip: "Approximate IP Location",
+                 mic: "Laptop Microphone", manual: "Manual Entry", online: "Online Weather" };
+
   function buildPopup(s, doc) {
     var box = doc.createElement("div");
     function line(label, value, tag, cls) {
@@ -48,19 +51,22 @@
     }
     var h = doc.createElement("h3"); h.textContent = s.location_name || ("Survey " + s.id); box.appendChild(h);
     line("Saved", s.created_at);
-    line("Location", s.latitude.toFixed(5) + ", " + s.longitude.toFixed(5) + (s.location_source === "phone" && s.gps_accuracy_m != null
-      ? " (GPS accuracy about " + Math.round(s.gps_accuracy_m) + " m)" : " (entered manually, no GPS accuracy)"));
+    var where = s.latitude.toFixed(5) + ", " + s.longitude.toFixed(5);
+    if (s.location_method === "browser") { where += " (accuracy about " + (s.gps_accuracy_m != null ? Math.round(s.gps_accuracy_m) : "?") + " m)"; line("Location", where, SOURCE.browser); }
+    else if (s.location_method === "ip") { line("Location", where + " (approximate, not GPS)", SOURCE.ip); }
+    else { line("Location", where + " (no GPS accuracy)", SOURCE.manual); }
     if (s.gas) {
-      var sim = s.gas.source === "simulated";
-      line("MQ-135 gas response (relative)", s.gas.raw + " raw", sim ? "SIMULATED" : "Sensor");
+      line("MQ-135 gas response (relative)", s.gas.raw + " raw", s.gas.source === "simulated" ? SOURCE.simulated : SOURCE.arduino);
       if (s.gas.warming_up) { line("Note", "the sensor was still warming up"); }
     } else { line("MQ-135 gas response", "not recorded"); }
-    line("Noise (relative index)", s.noise_index != null ? round1(s.noise_index) + " / 100" : "not recorded", s.noise_index != null ? "Phone" : "");
-    line("Temperature", s.temperature_c != null ? round1(s.temperature_c) + " \u00b0C" : "not recorded", s.temperature_c != null ? "Manual" : "");
-    line("Humidity", s.humidity_pct != null ? round1(s.humidity_pct) + " %" : "not recorded", s.humidity_pct != null ? "Manual" : "");
-    line("Pressure", s.pressure_hpa != null ? round1(s.pressure_hpa) + " hPa" : "not recorded", s.pressure_hpa != null ? "Manual" : "");
-    if (s.temperature_c != null || s.humidity_pct != null || s.pressure_hpa != null) {
-      line("Manual values", (s.env_source_note || "source not stated") + ", observed " + (s.env_observed_at ? s.env_observed_at.replace("T", " ") : "time not recorded"));
+    var w = s.weather_source === "online" ? SOURCE.online : SOURCE.manual;
+    line("Noise (relative index)", s.noise_index != null ? round1(s.noise_index) + " / 100" : "not recorded", s.noise_index != null ? SOURCE.mic : "");
+    line("Temperature", s.temperature_c != null ? round1(s.temperature_c) + " \u00b0C" : "not recorded", s.temperature_c != null ? w : "");
+    line("Humidity", s.humidity_pct != null ? round1(s.humidity_pct) + " %" : "not recorded", s.humidity_pct != null ? w : "");
+    line("Pressure", s.pressure_hpa != null ? round1(s.pressure_hpa) + " hPa" : "not recorded", s.pressure_hpa != null ? w : "");
+    if (s.weather_conditions) { line("Conditions", s.weather_conditions, w); }
+    if (s.temperature_c != null || s.humidity_pct != null || s.pressure_hpa != null || s.weather_conditions) {
+      line("Weather source", (s.env_source_note || "source not stated") + ", observed " + (s.env_observed_at ? s.env_observed_at.replace("T", " ") : "time not recorded"));
     }
     if (s.notes) { line("Notes", s.notes); }
     var a = doc.createElement("a"); a.href = "/map/surveys/" + s.id; a.textContent = "Open survey details";
@@ -68,7 +74,7 @@
     return box;
   }
 
-  window.NerdantMap = { colorFor: colorFor, layerValue: layerValue, heatState: heatState, buildPopup: buildPopup, PALETTE: PALETTE };
+  window.NerdantMap = { SOURCE: SOURCE, colorFor: colorFor, layerValue: layerValue, heatState: heatState, buildPopup: buildPopup, PALETTE: PALETTE };
 
   var root = document.getElementById("map-root");
   if (!root || typeof L === "undefined") { return; }
@@ -120,8 +126,67 @@
     }
   }
 
+  var chartEl = q("[data-history-chart]"), captionEl = q("[data-chart-caption]");
+  var tableBody = q("[data-history-table] tbody"), tableEmpty = q("[data-history-empty]");
+  var markerById = {};
+
+  function kindFor(s, key) {
+    if (key === "gas") { return s.gas && s.gas.source === "simulated" ? "simulated" : "arduino"; }
+    if (key === "noise") { return "mic"; }
+    return s.weather_source === "online" ? "online" : "manual";
+  }
+
+  function tagSpan(kind) {
+    var span = document.createElement("span"); span.className = "badge src-" + kind; span.textContent = SOURCE[kind]; return span;
+  }
+
+  function cell(tr, text, kind) {
+    var td = document.createElement("td");
+    td.appendChild(document.createTextNode(text));
+    if (kind) { td.appendChild(document.createTextNode(" ")); td.appendChild(tagSpan(kind)); }
+    tr.appendChild(td);
+    return td;
+  }
+
+  function renderHistory(layer) {
+    var pts = [];
+    surveys.forEach(function (s) {
+      var v = layerValue(s, layer.key);
+      if (v !== null) { pts.push({ t: Date.parse(s.created_at), v: v, kind: kindFor(s, layer.key), label: (s.location_name || "Survey " + s.id) + ": " + round1(v) + " " + layer.unit_short }); }
+    });
+    captionEl.textContent = layer.label + " (" + layer.unit_short + ") for each saved survey, by the time it was saved. " + pts.length + " of " + surveys.length + " shown surveys have a value.";
+    window.NerdantCharts.chart(chartEl, { points: pts, yDomain: [layer.min, layer.max], yLabel: layer.unit_short, connect: false,
+      ariaLabel: layer.label + " by survey time", emptyText: "No surveys with a value for this layer yet." });
+
+    tableBody.textContent = "";
+    surveys.slice(0, 200).forEach(function (s) {
+      var tr = document.createElement("tr"); tr.setAttribute("data-survey-row", s.id);
+      cell(tr, s.created_at.replace("T", " ").replace("Z", " UTC"));
+      var place = document.createElement("td"), a = document.createElement("a");
+      a.href = "/map/surveys/" + s.id; a.textContent = s.location_name || "Survey " + s.id; place.appendChild(a); tr.appendChild(place);
+      cell(tr, s.location_method === "browser" && s.gps_accuracy_m != null ? "\u00b1" + Math.round(s.gps_accuracy_m) + " m" : "", s.location_method);
+      cell(tr, s.gas ? String(s.gas.raw) : "-", s.gas ? (s.gas.source === "simulated" ? "simulated" : "arduino") : "");
+      cell(tr, s.noise_index != null ? round1(s.noise_index) : "-", s.noise_index != null ? "mic" : "");
+      var w = s.weather_source === "online" ? "online" : "manual";
+      cell(tr, s.temperature_c != null ? round1(s.temperature_c) + " \u00b0C" : "-", s.temperature_c != null ? w : "");
+      cell(tr, s.humidity_pct != null ? round1(s.humidity_pct) + " %" : "-", s.humidity_pct != null ? w : "");
+      cell(tr, s.pressure_hpa != null ? round1(s.pressure_hpa) + " hPa" : "-", s.pressure_hpa != null ? w : "");
+      cell(tr, s.weather_conditions || "-", s.weather_conditions ? w : "");
+      var go = document.createElement("td"), btn = document.createElement("button");
+      btn.type = "button"; btn.className = "btn-small"; btn.textContent = "Locate";
+      btn.addEventListener("click", function () {
+        var m = markerById[s.id]; if (!m) { return; }
+        window.scrollTo({ top: document.getElementById("map").getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" });
+        map.setView(m.getLatLng(), Math.max(map.getZoom(), 13)); m.openPopup();
+      });
+      go.appendChild(btn); tr.appendChild(go); tableBody.appendChild(tr);
+    });
+    tableEmpty.textContent = surveys.length ? (surveys.length > 200 ? "Showing the newest 200 surveys." : "") : "No surveys match the current filters.";
+  }
+
   function render() {
     var layer = currentLayer(), points = [], focused = null, all = [];
+    markerById = {};
     markers.clearLayers();
     surveys.forEach(function (s) {
       var v = layerValue(s, layer.key), has = v !== null;
@@ -132,6 +197,7 @@
       });
       m.bindPopup(function () { return buildPopup(s, document); }, { maxWidth: 250, autoPanPaddingTopLeft: [56, 12], autoPanPaddingBottomRight: [16, 12] });
       m.addTo(markers);
+      markerById[s.id] = m;
       var node = m.getElement();
       if (node) { node.setAttribute("data-survey", s.id); node.setAttribute("data-has-value", has ? "1" : "0"); }
       all.push(m.getLatLng());
@@ -140,6 +206,7 @@
     });
     renderLegend(layer, points.length);
     renderHeat(points, layer);
+    renderHistory(layer);
     if (firstFit && all.length) {
       firstFit = false;
       if (focused) { map.setView(focused.getLatLng(), 14); focused.openPopup(); }

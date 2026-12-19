@@ -1,5 +1,16 @@
 {# One survey, with a source label on every value. Shared by the survey and Ranger pages. #}
-{% from "_macros.html" import badge %}
+{% from "_macros.html" import source_tag %}
+
+{% macro location_line(s) -%}
+{%- if s.location_method == 'browser' -%}
+{{ source_tag('browser') }} accuracy about &plusmn;{{ '%.0f'|format(s.gps_accuracy_m) if s.gps_accuracy_m is not none else '?' }} m
+{%- elif s.location_method == 'ip' -%}
+{{ source_tag('ip') }} usually city level, can be many kilometres off, and is not GPS
+{%- else -%}
+{{ source_tag('manual') }} coordinates entered manually (no GPS accuracy)
+{%- endif -%}
+{%- endmacro %}
+
 {% macro survey_body(s) %}
 <section class="card hero">
   <h1>{{ s.location_name or "Survey " ~ s.id }}</h1>
@@ -9,11 +20,7 @@
 <section class="card">
   <h3>Location</h3>
   <p>{{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }}</p>
-  {% if s.location_source == 'phone' %}
-  <p>{{ badge('phone') }} GPS, accuracy about &plusmn;{{ '%.0f'|format(s.gps_accuracy_m) }} m</p>
-  {% else %}
-  <p>{{ badge('manual') }} Coordinates entered manually (no GPS accuracy).</p>
-  {% endif %}
+  <p>{{ location_line(s) }}</p>
   <p class="small"><a href="https://www.openstreetmap.org/?mlat={{ s.latitude }}&amp;mlon={{ s.longitude }}#map=16/{{ s.latitude }}/{{ s.longitude }}">Open in OpenStreetMap</a></p>
 </section>
 
@@ -21,27 +28,29 @@
   <h3>Measurements</h3>
   <dl class="values">
     <dt>MQ-135 gas response</dt>
-    <dd>{% if s.gas %}<strong>{{ s.gas.raw }}</strong> <span class="muted">raw (0-1023)</span> {{ badge('hardware' if s.gas.source == 'hardware' else 'simulated') }}
+    <dd>{% if s.gas %}<strong>{{ s.gas.raw }}</strong> <span class="muted">raw (0-1023)</span> {{ source_tag('arduino' if s.gas.source == 'hardware' else 'simulated') }}
       {% if s.gas.warming_up %}<span class="chip chip-warn">sensor was warming up</span>{% endif %}
       <br><span class="muted small">Read {{ s.gas.recorded_at }}. Relative response of an uncalibrated sensor. Not a calibrated gas concentration or air-quality index.</span>
       {% else %}<span class="muted">not recorded</span>{% endif %}</dd>
 
     <dt>Noise (relative index)</dt>
-    <dd>{% if s.noise_index is not none %}<strong>{{ '%g'|format(s.noise_index) }}</strong> <span class="muted">of 100</span> {{ badge('phone') }}
-      <br><span class="muted small">Estimated from the phone microphone. Not decibels, not calibrated.</span>
+    <dd>{% if s.noise_index is not none %}<strong>{{ '%g'|format(s.noise_index) }}</strong> <span class="muted">of 100</span> {{ source_tag('mic') }}
+      <br><span class="muted small">Estimated from the computer's microphone. Not decibels, not calibrated.</span>
       {% else %}<span class="muted">not recorded</span>{% endif %}</dd>
 
     <dt>Temperature</dt>
-    <dd>{% if s.temperature_c is not none %}<strong>{{ '%g'|format(s.temperature_c) }}</strong> &deg;C {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+    <dd>{% if s.temperature_c is not none %}<strong>{{ '%g'|format(s.temperature_c) }}</strong> &deg;C {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
     <dt>Relative humidity</dt>
-    <dd>{% if s.humidity_pct is not none %}<strong>{{ '%g'|format(s.humidity_pct) }}</strong> % {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+    <dd>{% if s.humidity_pct is not none %}<strong>{{ '%g'|format(s.humidity_pct) }}</strong> % {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
     <dt>Atmospheric pressure</dt>
-    <dd>{% if s.pressure_hpa is not none %}<strong>{{ '%g'|format(s.pressure_hpa) }}</strong> hPa {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+    <dd>{% if s.pressure_hpa is not none %}<strong>{{ '%g'|format(s.pressure_hpa) }}</strong> hPa {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
+    <dt>Weather conditions</dt>
+    <dd>{% if s.weather_conditions %}<strong>{{ s.weather_conditions }}</strong> {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
   </dl>
-  {% if s.temperature_c is not none or s.humidity_pct is not none or s.pressure_hpa is not none %}
-  <p class="muted small">Temperature, humidity and pressure were entered manually.
+  {% if s.temperature_c is not none or s.humidity_pct is not none or s.pressure_hpa is not none or s.weather_conditions %}
+  <p class="muted small">{% if s.weather_source == 'online' %}These weather values came from an online weather service, not from a measurement on site.{% else %}These weather values were entered manually.{% endif %}
     Source: {{ s.env_source_note or "not stated" }}.
-    Observed: {{ s.env_observed_at.replace("T", " ") if s.env_observed_at else "time not recorded" }}.</p>
+    Observed: {{ s.env_observed_at.replace("T", " ") ~ (" UTC" if s.weather_source == 'online' else "") if s.env_observed_at else "time not recorded" }}.</p>
   {% endif %}
 </section>
 
@@ -51,14 +60,15 @@
 {% macro survey_row(s) %}
 <article class="card survey-row">
   <h3><a href="/ranger/surveys/{{ s.id }}">{{ s.location_name or "Survey " ~ s.id }}</a></h3>
-  <p class="muted small">{{ s.created_at }} &middot; {{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }} &middot;
-    {% if s.location_source == 'phone' and s.gps_accuracy_m is not none %}GPS accuracy about &plusmn;{{ '%.0f'|format(s.gps_accuracy_m) }} m{% else %}coordinates entered manually{% endif %}</p>
+  <p class="muted small">{{ s.created_at }} &middot; {{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }}</p>
+  <p class="small">{{ location_line(s) }}</p>
   <ul class="plain small values-inline">
-    <li>MQ-135 (relative): {% if s.gas %}<strong>{{ s.gas.raw }}</strong> {{ badge('hardware' if s.gas.source == 'hardware' else 'simulated') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
-    <li>Noise (relative): {% if s.noise_index is not none %}<strong>{{ '%g'|format(s.noise_index) }}</strong> / 100 {{ badge('phone') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
-    <li>Temperature: {% if s.temperature_c is not none %}<strong>{{ '%g'|format(s.temperature_c) }}</strong> &deg;C {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
-    <li>Humidity: {% if s.humidity_pct is not none %}<strong>{{ '%g'|format(s.humidity_pct) }}</strong> % {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
-    <li>Pressure: {% if s.pressure_hpa is not none %}<strong>{{ '%g'|format(s.pressure_hpa) }}</strong> hPa {{ badge('manual') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>MQ-135 (relative): {% if s.gas %}<strong>{{ s.gas.raw }}</strong> {{ source_tag('arduino' if s.gas.source == 'hardware' else 'simulated') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Noise (relative): {% if s.noise_index is not none %}<strong>{{ '%g'|format(s.noise_index) }}</strong> / 100 {{ source_tag('mic') }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Temperature: {% if s.temperature_c is not none %}<strong>{{ '%g'|format(s.temperature_c) }}</strong> &deg;C {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Humidity: {% if s.humidity_pct is not none %}<strong>{{ '%g'|format(s.humidity_pct) }}</strong> % {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    <li>Pressure: {% if s.pressure_hpa is not none %}<strong>{{ '%g'|format(s.pressure_hpa) }}</strong> hPa {{ source_tag(s.weather_source) }}{% else %}<span class="muted">not recorded</span>{% endif %}</li>
+    {% if s.weather_conditions %}<li>Conditions: <strong>{{ s.weather_conditions }}</strong> {{ source_tag(s.weather_source) }}</li>{% endif %}
   </ul>
   <p class="actions"><a class="btn-small" href="/ranger/surveys/{{ s.id }}">Details</a> <a class="btn-small" href="/map?survey={{ s.id }}">Show on map</a></p>
 </article>

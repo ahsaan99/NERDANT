@@ -12,10 +12,10 @@ NERDANT is the name of the application. The project folder and repository are ca
 |---|---|---|
 | 1 | Application foundation: Flask app, SQLite database, mobile layout, navigation, Ranger Mode | Done |
 | 2 | Clean Camp: photo scans, litter detection or manual marking, before/after comparison, certificate, cleaner requests | Done |
-| 3 | **Environmental survey and map**: Arduino MQ-135 over HC-05 Bluetooth, phone GPS and microphone, manual weather values, interactive map with layers and heat estimate, Ranger survey views | **Built, awaiting review** |
+| 3 | **Environmental dashboard, survey and map, all on the laptop**: Arduino MQ-135 over a USB cable, browser location and microphone, manual or online weather, interactive map, charts and history | **Built, awaiting review** |
 | 4 | Automotive demonstration, final integration, HTTPS and PWA | Not started |
 
-**Hardware status: the Arduino and Bluetooth path has not been tested on physical hardware.** It was tested with the firmware running on a PC and with a simulated serial port (see [Testing](#testing)). Nothing in the app depends on hardware: simulated mode and manual entry work without it.
+**Hardware status: the Arduino USB path has not been tested on physical hardware.** It was tested with the firmware running on a PC and with a simulated USB serial port (see [Testing](#testing)). Nothing in the app depends on hardware: simulated mode and manual entry work without it.
 
 The Eco Impact page is still an honest "Not built yet" placeholder.
 
@@ -134,46 +134,70 @@ python main.py
 
 Then open `https://192.168.1.25:5000` (your IPv4 address) on the phone. The browser warns that the certificate is not trusted; choose **Advanced** and continue. If you already have a certificate and key (for example from the `mkcert` tool), set `NERDANT_SSL_CERT` and `NERDANT_SSL_KEY` instead.
 
-## Environmental survey and map (Stage 3)
+## Stage 3 demonstration on Windows 10 (laptop only)
 
-**Survey** (`Map` tab > **New survey**): at each place you visit,
+Everything runs on one laptop: **Arduino Mega 2560 -> USB cable -> laptop -> NERDANT in the laptop's browser.** There is no phone, Bluetooth or wireless module in this setup.
 
-1. **Location**: tap *Use my GPS* (shows latitude, longitude and accuracy), or type the coordinates. A typed location is labelled "entered manually". Nothing is ever filled in for you.
-2. **Gas sensor**: the live MQ-135 reading from the Arduino appears, with its state (Connected, SIMULATED, warming up, not connected). Tick the box to save it with the survey.
-3. **Noise**: *Measure for 5 seconds* uses the phone microphone, with your permission. The level is worked out on the phone and shown as a **relative index from 0 to 100**. No audio is recorded or uploaded. It is not decibels and not comparable between phones.
-4. **Weather values**: temperature, humidity and pressure that **you type in**, with where they came from and when they were observed. Leave empty what you do not have.
-5. **Save**, then move to the next place and repeat.
+### Run it (exact steps)
 
-**Map** (`Map` tab): every survey is a circle on an OpenStreetMap map that opens on Liwa. Pick a **layer** (MQ-135 relative gas response, relative noise, temperature, humidity, pressure) to colour the circles; each layer has a legend. Grey circles have no value for that layer. Tap a circle for the details, time, GPS accuracy and data source. Filter by time and by real or simulated sensor data. A **heat estimate** can be switched on once at least 5 surveys have a value for the layer. It is labelled as an estimate, the real circles stay on top, and areas between points are not presented as measured.
+1. Install the Python packages (VS Code terminal, `.venv` active):
+   ```powershell
+   python -m pip install -r requirements.txt
+   python -m pip install -r requirements-hardware.txt
+   ```
+2. Wire the MQ-135 to the Mega as in [`docs\WIRING.md`](docs/WIRING.md) (VCC to 5V, GND to GND, AO to A0), upload `firmware\nerdant_mega_mq135\nerdant_mega_mq135.ino` with the Arduino IDE, and plug the Mega into the laptop with its USB cable. Close the Arduino Serial Monitor.
+3. Find the COM port in **Device Manager > Ports (COM & LPT)** (for example `COM5`). Do not assume it is COM5.
+4. Start NERDANT:
+   ```powershell
+   $env:NERDANT_SENSOR_MODE="serial"
+   $env:NERDANT_SERIAL_PORT="COM5"
+   python main.py
+   ```
+   (or press **F5** in VS Code and choose **NERDANT: Arduino USB sensor on COM5**)
+5. Open <http://127.0.0.1:5000/map> and confirm the **Arduino USB connection** panel says **Connected** with a changing reading.
 
-**Ranger Mode** lists the latest surveys with their measurements and source labels, an all-surveys page, a detail page, and a *Show on map* link for each. Clean Camp reports and cleaner requests are unchanged.
+No hardware? Use `$env:NERDANT_SENSOR_MODE="simulated"` (readings are clearly labelled SIMULATED), or leave the sensor off and use manual entry. Full guide, COM-port troubleshooting and a demo script: [`docs\WINDOWS_SETUP.md`](docs/WINDOWS_SETUP.md).
+
+### The dashboard (`Map` tab)
+
+- **Arduino USB connection**: Connected or Disconnected, the COM port and baud rate, the latest MQ-135 raw reading with its source label, the warm-up status, the time the last reading arrived, and a warning when readings go stale or the sensor reports a possible wiring fault. A **Change serial port** box lists the detected ports.
+- **Live chart** of the last 5 minutes of raw readings.
+- **Map** (OpenStreetMap, opens on Liwa): every survey is a circle coloured by the chosen **layer** (MQ-135 relative gas response, relative noise, temperature, humidity, pressure), each with a legend. Grey circles have no value for that layer. Click a circle for the details. Filter by time and by real or simulated sensor data. A **heat estimate** can be switched on once at least 5 surveys have a value; it is labelled as an estimate and the real circles stay on top.
+- **Survey history chart** and **survey history table**, following the same layer and filters, with a source label on every value.
+
+### The survey (`New survey`)
+
+1. **Location**: *Use this computer's location* (browser geolocation, with permission; shows the accuracy) or type the coordinates. *Estimate from internet connection* gives an approximate, non-GPS position. Many laptops have no GPS, so the browser may only be able to estimate from Wi-Fi, or fail. Manual coordinates always work.
+2. **Gas sensor**: the live reading; tick the box to save it with the survey.
+3. **Noise**: *Measure for 5 seconds* uses the laptop microphone, with permission. The level is calculated in the browser as a **relative index from 0 to 100**. No audio is recorded or uploaded. It is not decibels.
+4. **Weather**: type temperature, humidity, optional pressure and conditions, or press *Get online weather for these coordinates* (Open-Meteo). Missing values stay missing.
+
+### Source labels
+
+Every value shows where it came from, and the labels cannot be forged by editing the form:
+
+| Label | Meaning |
+|---|---|
+| **Arduino USB Sensor** | A real reading received over the USB cable |
+| **Simulated Data** | From the built-in simulator, never a real measurement |
+| **Laptop Geolocation** | From the browser's location service (accuracy shown) |
+| **Approximate IP Location** | From the internet connection: approximate, not GPS |
+| **Laptop Microphone** | Relative noise index from the microphone |
+| **Manual Entry** | Typed in by a person (coordinates or weather) |
+| **Online Weather** | Fetched from the online weather service and saved unedited. Edit any value and it becomes Manual Entry |
 
 ### What the numbers are, and are not
 
-- The **MQ-135 value is a relative response (0 to 1023) of an uncalibrated sensor.** It is not a gas concentration, not CO2 in ppm, not a pollution percentage and not an air-quality index, and the map never says otherwise.
-- **Data source labels** appear everywhere: *Sensor* (real Arduino reading), *Simulated*, *Phone* (GPS, microphone) and *Manual* (typed in).
-- **Simulated readings** come from a built-in simulator. They are labelled SIMULATED and stored as `simulated`, so they can be filtered out.
+- The **MQ-135 value is a relative response (0 to 1023) of an uncalibrated sensor.** It is not a gas concentration, not CO2 in ppm, not a pollution percentage and not an air-quality index, and nothing in the app says otherwise.
+- Online weather is **model data for the location, not measured on site.** An IP location can be kilometres off.
 
-### Running with and without hardware
+### Optional online services
 
-| You want | Set | Needs |
-|---|---|---|
-| No sensor (default) | nothing | Survey and map work with phone and manual data |
-| Try the sensor panel without hardware | `NERDANT_SENSOR_MODE=simulated` | nothing |
-| Real Arduino readings | `NERDANT_SENSOR_MODE=serial` and `NERDANT_SERIAL_PORT=COM5` (your port) | Arduino, HC-05, `requirements-hardware.txt` |
+Two buttons use the internet, and only when pressed: online weather (sends the coordinates to Open-Meteo) and the IP location estimate (sends this computer's public IP address to ipwho.is). The map background also loads from OpenStreetMap. Set `NERDANT_ONLINE_SERVICES=off` to switch the two buttons off for an offline demonstration.
 
-In VS Code, press **F5** and pick one of the NERDANT run profiles (simulated sensor, or HC-05 on COM5).
+### Locations and the microphone need a secure page
 
-**Full guides:**
-
-- [`docs\WIRING.md`](docs/WIRING.md): connections, the voltage divider, power, warm-up
-- [`docs\WINDOWS_SETUP.md`](docs/WINDOWS_SETUP.md): Arduino IDE, upload, HC-05 pairing, finding the COM port, phone over Wi-Fi, HTTPS for GPS and microphone, simulated mode, troubleshooting, and a checklist for testing on real hardware
-- `firmware\nerdant_mega_mq135\nerdant_mega_mq135.ino`: the Mega firmware
-- `tools\serial_check.py COM5`: checks the Bluetooth link without starting NERDANT
-
-### GPS and microphone need a secure page
-
-Browsers allow GPS and the microphone only on HTTPS or `localhost`. On plain `http://192.168.x.x` the survey page disables those two buttons, says why, and you can still type coordinates. Setup options (a temporary certificate, a Chrome developer flag, or a trusted local certificate) are in section 10 of `docs\WINDOWS_SETUP.md`.
+On the laptop, `http://127.0.0.1:5000` counts as secure, so location and microphone work without HTTPS. If you open NERDANT from another device by its network address, the browser disables them (the page says so), and you can type the coordinates.
 
 ## Troubleshooting (Windows 10)
 
@@ -188,8 +212,8 @@ Browsers allow GPS and the microphone only on HTTPS or `localhost`. On plain `ht
 | "Take photo" does nothing | Allow camera access for the browser in the phone's settings. Some phones open the gallery instead of the camera; use **Choose photos** then. |
 | Page says "AI detection is off" but I added a model | Read the reason printed on that page. Check the file names, that `litter.labels.txt` exists, and that you ran `python -m pip install -r requirements-model.txt`. |
 | `ModuleNotFoundError: No module named 'cryptography'` | Run `python -m pip install -r requirements-https.txt`, or don't use `NERDANT_SSL_ADHOC`. |
-| Sensor shows Not connected, wrong COM port, or Bluetooth will not pair | See the troubleshooting table in `docs\WINDOWS_SETUP.md`. Run `python tools\serial_check.py COM5` to test the link without NERDANT. |
-| GPS or microphone button is greyed out | The page is not on HTTPS. Type the coordinates, or set up HTTPS (section 10 of `docs\WINDOWS_SETUP.md`). |
+| Dashboard says Disconnected, or the COM port is in use | Close the Arduino Serial Monitor (only one program can use the port), check the COM number in Device Manager, use **Change serial port** on the dashboard. See the troubleshooting table in `docs\WINDOWS_SETUP.md`, or run `python tools\serial_check.py COM5`. |
+| Location or microphone button is greyed out | Open the page as `http://127.0.0.1:5000` on the laptop (not the network address) and allow the permission in the browser and in Windows privacy settings. Or type the coordinates. |
 | Want to start from scratch | Stop the server and delete the `instance` folder (database and uploaded photos). It is recreated on the next start. |
 | `ModuleNotFoundError: No module named 'flask'` | The environment is not active, or packages are not installed. Activate `.venv` and run step 3 again. |
 
@@ -200,13 +224,14 @@ Browsers allow GPS and the microphone only on HTTPS or `localhost`. On plain `ht
 | Home | `/` | Module shortcuts, real counts from the database, data-source legend |
 | Clean Camp | `/clean-camp` | Complete workflow |
 | Certificate | `/certificate/<code>` | Printable certificate |
-| Environmental Map | `/map` | Interactive map, layers, legends, filters, heat estimate |
-| New survey | `/map/survey` | GPS, sensor, microphone and manual survey form |
+| Environmental dashboard and map | `/map` | Arduino USB status, live chart, map, layers, filters, heat estimate, history chart and table |
+| New survey | `/map/survey` | Location, Arduino reading, microphone and weather survey form |
 | Survey details | `/map/surveys/<id>` | One survey with source labels |
 | Eco Impact | `/eco` | Placeholder (Stage 4) |
 | Ranger Mode | `/ranger` | Cleaner requests, campsite reports, environmental surveys (`/ranger/surveys`, `/ranger/surveys/<id>`). **No login: demonstration only, not a secure dashboard.** |
-| Sensor status | `/api/sensor/latest` | JSON: latest reading and connection state |
+| Sensor | `/api/sensor/latest`, `/api/sensor/history`, `/api/sensor/ports` | JSON: latest reading and connection state, recent readings, detected COM ports |
 | Survey data | `/api/surveys` | JSON used by the map (`?range=24h\|7d\|30d\|all&sensor=any\|real\|simulated\|none`) |
+| Online helpers | `POST /api/weather`, `POST /api/location/ip` | Only when a button is pressed |
 | Health check | `/health` | Returns `{"status":"ok"}` |
 
 ## Database
@@ -230,10 +255,12 @@ An older database is upgraded automatically on start, keeping its data. The base
 | `NERDANT_MODEL` | `models\litter.onnx` | Path to the detection model |
 | `NERDANT_MODEL_LABELS` | next to the model | Path to the labels file |
 | `NERDANT_MODEL_CONF` | `0.25` | Minimum confidence (0 to 1) for a detection to be kept |
-| `NERDANT_SENSOR_MODE` | `off` | `off`, `serial` (real Arduino via HC-05) or `simulated` |
-| `NERDANT_SERIAL_PORT` | none | The HC-05's outgoing COM port, for example `COM5` (serial mode) |
-| `NERDANT_SERIAL_BAUD` | `9600` | Baud rate (the HC-05's factory data rate) |
-| `NERDANT_SENSOR_MAX_AGE` | `10` | Seconds after which a reading counts as stale and cannot be saved |
+| `NERDANT_SENSOR_MODE` | `off` | `off`, `serial` (real Arduino over USB) or `simulated` |
+| `NERDANT_SERIAL_PORT` | none | The Arduino's COM port, for example `COM5` (serial mode) |
+| `NERDANT_SERIAL_BAUD` | `115200` | Baud rate. Must match the firmware |
+| `NERDANT_SENSOR_MAX_AGE` | `10` | Seconds after which a reading counts as stale (warning shown) and cannot be saved |
+| `NERDANT_ONLINE_SERVICES` | `on` | `off` disables the online weather and IP location buttons |
+| `NERDANT_IP_LOCATION_URL` | `https://ipwho.is/` | Service used for the approximate IP location |
 
 PowerShell: `$env:NAME="value"`. Command Prompt: `set NAME=value`.
 
@@ -249,23 +276,23 @@ tatweer_first/
   pytest.ini               test configuration
   .vscode/                 VS Code interpreter, test and run profiles
   docs/                    WIRING.md, WINDOWS_SETUP.md
-  firmware/nerdant_mega_mq135/   Arduino Mega sketch (.ino)
-  tools/serial_check.py    check the Bluetooth link without the app
+  firmware/nerdant_mega_mq135/   Arduino Mega sketch (.ino), USB serial only
+  tools/serial_check.py    check the Arduino's USB link without the app
   models/                  put litter.onnx and litter.labels.txt here (optional)
   nerdant/
     __init__.py            create_app()
     db.py                  SQLite connection, setup and upgrades
     schema.sql             base tables (version 1)
-    migrations/            numbered upgrades
+    migrations/            numbered upgrades (2 Clean Camp, 3 survey, 4 laptop labels)
     routes.py              Home, Eco, Ranger, /health
     clean_camp.py          Clean Camp workflow and Ranger review pages
     survey.py              survey validation, storage, map data and layers
-    survey_routes.py       survey, map and sensor pages and APIs, Ranger survey pages
-    sensor.py              serial parser, Bluetooth serial bridge, simulator
-    cleanup.py             cleanup percentage and categories
-    detector.py            manual marking and the ONNX model adapter
+    survey_routes.py       survey, dashboard and sensor pages and APIs
+    sensor.py              USB serial parser, serial bridge, simulator
+    online.py              optional online weather and IP location
+    cleanup.py, detector.py  Clean Camp rules and the ONNX adapter
     templates/             page templates
-    static/                CSS, JavaScript, vendored Leaflet (static/vendor)
+    static/                CSS, JavaScript (charts, dashboard, map, survey), vendored Leaflet
   tests/                   pytest tests (tests/firmware = Arduino stub)
   instance/                created at runtime: database and photos (not in Git)
 ```
@@ -276,28 +303,31 @@ tatweer_first/
 python -m pytest
 ```
 
-All **364** tests pass on a full install. On a plain install (only `requirements.txt`) the few tests that need the optional AI-model packages are skipped, and the firmware test is skipped if there is no C++ compiler (`g++`). Tests are in three groups, and the difference matters:
+All **486** tests pass on a full install. On a plain install (only `requirements.txt`) the few tests that need the optional AI-model packages are skipped, and the firmware tests are skipped if there is no C++ compiler (`g++`). Tests are in groups, and the difference matters:
 
 | Kind | What it covers | Status |
 |---|---|---|
-| **Automated tests** (in this repo, `pytest`) | Serial message parsing and rejection, Bluetooth unavailable, reconnection, sensor reading storage, survey creation, GPS and manual value validation, survey and map APIs, Ranger integration, database upgrades from earlier stages, Clean Camp regression tests | Passing |
-| **Simulated hardware tests** | The real Arduino sketch compiled and run on a PC against a stub Arduino library, its output parsed by the app's parser (in `pytest`, needs `g++`). Also, as one-off checks outside the repo: the app reading that firmware output through a real `pyserial` port on a pseudo-terminal, including the link dropping | Passing |
-| **Real-browser checks** (one-off, not in the repo) | Chromium headless: GPS, a known 440 Hz microphone tone, sensor panel, the Leaflet map with layers, popups, filters and heat estimate, the insecure-page fallback, and 14 pages at phone, tablet and desktop widths | Passing |
-| **Physical hardware tests** | Real Mega, MQ-135, HC-05, Windows Bluetooth, a real phone | **Not done.** Use the checklist at the end of `docs\WINDOWS_SETUP.md` |
+| **Automated tests** (in this repo, `pytest`) | USB serial message parsing (valid, invalid, incomplete), disconnection, reconnection, stale readings, configurable COM port and baud rate, COM-port error messages, sensor status text, survey saving, location and weather validation, online-service handling (against mocked responses), truthful source labels, map data and filters, Ranger integration, database upgrades from every earlier stage, Stage 1 and 2 regression tests | Passing |
+| **Simulated hardware tests** | The real Arduino sketch compiled and run on a PC against a stub Arduino library (USB serial only), its output parsed by the app's parser, including the wiring-fault case (in `pytest`, needs `g++`). Also, as one-off checks outside the repo: the app reading that firmware output through a real `pyserial` port on a pseudo-terminal, including a fault, unplugging and switching COM port | Passing |
+| **Real-browser checks** (one-off, not in the repo) | Headless Chromium: location granted, denied, unavailable and missing; microphone unavailable and a known 440 Hz tone; IP location and online weather (mocked service) and with no internet; the dashboard, charts, map, filters and history table; 15 pages at phone, tablet and desktop widths | Passing |
+| **Physical hardware tests** | A real Mega and MQ-135, a real USB cable and Windows COM port, a real laptop location service and microphone | **Not done.** Use the checklist at the end of `docs\WINDOWS_SETUP.md` |
+
+The online weather and IP location services were **not contacted for real** during development (the build environment has no internet); they were tested against mocked responses and against the no-internet failure path. The response formats come from the services' public documentation and may need adjusting.
 
 ## Known limitations
 
-- **Hardware untested.** See above. Wiring, pairing and the Windows Bluetooth COM port behaviour are documented but unverified on real hardware.
-- **MQ-135 readings are relative and uncalibrated.** They are not concentrations or an air-quality index, and they drift with warm-up time, temperature and humidity.
-- **Noise is a relative index** from one phone's microphone, not calibrated decibels.
-- **Manual values are only as good as their source.** The app labels them and does not check them beyond sane ranges.
+- **Hardware untested.** Wiring, the Windows COM port and the USB behaviour are documented but unverified on real hardware.
+- **Opening the COM port restarts the Arduino**, so the warm-up label starts again each time NERDANT connects.
+- **MQ-135 readings are relative and uncalibrated.** They are not concentrations or an air-quality index, and drift with warm-up time, temperature and humidity.
+- **Noise is a relative index** from one computer's microphone, not calibrated decibels.
+- **Laptop location is often imprecise or unavailable** (no GPS; Wi-Fi based; permissions). The IP estimate can be kilometres off. Manual coordinates always work.
+- **Online weather is model data**, not an on-site measurement. Online services need internet and can change or fail.
+- **Manual values are only as good as their source.** The app labels them and checks only sane ranges.
 - **Map tiles need internet** (OpenStreetMap). Without it the circles still show on a blank background. Leaflet itself is bundled.
-- **GPS and microphone need HTTPS** (or `localhost`). Browser behaviour with a self-signed certificate varies by phone and was not tested on real phones.
-- **The laptop does both jobs**: Bluetooth to the Arduino (about 10 m range) and Wi-Fi to the phone. The reading saved with a survey is the one shown when you save it, and it must be fresh (default 10 s).
 - **Heat estimate** blurs between survey points. It is an estimate for orientation, not a measurement of unsurveyed areas.
-- **No login, no CSRF protection.** Anyone on your network who can open the app can read and add surveys and change cleaner requests. Use it on a trusted network only and never expose it to the internet.
-- **Map accessibility:** circles are not keyboard-navigable. The Ranger survey list shows the same data as text.
-- **Single sensor.** Only the MQ-135 is supported. The other MQ sensors in your parts box are not wired in.
+- **No login, no CSRF protection.** Anyone who can reach the app can read and add surveys and change cleaner requests. Keep it on the laptop (the default) or a trusted network and never expose it to the internet. Only the laptop itself can change the serial port.
+- **Map accessibility:** circles are not keyboard-navigable. The history table and the Ranger list show the same data as text.
+- **Single sensor.** Only the MQ-135 is supported. Clean Camp still uses a camera or file chooser for photos.
 
 ## macOS / Linux
 

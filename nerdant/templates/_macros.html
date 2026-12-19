@@ -14,3 +14,9 @@
 {%- endif -%}
 </svg>
 {%- endmacro %}
+
+{# Survey data sources, in the words used on screen. #}
+{% macro source_tag(kind) -%}
+{%- set labels = {'arduino': 'Arduino USB Sensor', 'simulated': 'Simulated Data', 'browser': 'Laptop Geolocation', 'ip': 'Approximate IP Location', 'mic': 'Laptop Microphone', 'manual': 'Manual Entry', 'online': 'Online Weather'} -%}
+<span class="badge src-{{ kind }}">{{ labels[kind] }}</span>
+{%- endmacro %}

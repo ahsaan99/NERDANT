@@ -1,47 +1,53 @@
 /*
-  NERDANT - Arduino Mega 2560 + MQ-135 + HC-05 survey firmware
+  NERDANT - Arduino Mega 2560 + MQ-135, USB serial firmware
 
   What it does
     Reads the MQ-135 analog output (AO) on A0 and sends one JSON line every
-    SEND_INTERVAL_MS to the HC-05 Bluetooth module on Serial1 (the same line is
-    echoed on USB Serial for debugging).
+    SEND_INTERVAL_MS over the USB cable (Serial, 115200 baud). The laptop reads
+    it from the Arduino's COM port. No wireless module is used.
 
-  Message format (JSON Lines, one message per line)
-    {"device":"NERDANT_MEGA","sensor":"MQ135","raw":350,"seq":12,"status":"ok"}
-      raw    0-1023 analog reading (10-bit ADC, 0-5 V)
-      seq    counts up from 0 since power-on (the board has no real-time clock,
-             so the computer stamps each message with its own receipt time)
-      status "warming_up" for the first WARMUP_MS after power-on, then "ok"
+  Message format (JSON Lines, one message per line, nothing else is printed)
+    {"sensor":"MQ135","raw":245,"elapsed_ms":2000,"status":"warming_up"}
+      raw         0-1023 analog reading (10-bit ADC, 0-5 V)
+      elapsed_ms  milliseconds since the Arduino started (it has no real-time
+                  clock; the laptop stamps each message with its own time)
+      status      "warming_up"  for the first WARMUP_MS after power-on / reset
+                  "ok"          normal
+                  "fault"       the reading is stuck at the very bottom or top of
+                                its range: usually a wiring problem (AO not
+                                connected, or shorted). Check the wiring.
 
   IMPORTANT
     "raw" is a relative response of an uncalibrated sensor. It is NOT a gas
-    concentration, not CO2 in ppm, and not an air-quality index. Higher usually
-    means a stronger response; compare readings, do not convert them.
+    concentration, not CO2 in ppm, not an air-quality index and not a certified
+    pollution measurement. Higher usually means a stronger response; compare
+    readings, do not convert them.
 
   Wiring (see docs/WIRING.md)
     MQ-135 AO  -> A0       MQ-135 VCC -> 5 V       MQ-135 GND -> GND
-    HC-05 TXD  -> RX1 (pin 19)
-    HC-05 RXD  <- TX1 (pin 18) THROUGH A VOLTAGE DIVIDER (1 k series, 2 k to GND)
-    HC-05 VCC / GND -> a suitable supply and common ground
+    Arduino Mega USB-B port -> USB cable -> the Windows laptop
 
   Upload
     Arduino IDE > Tools > Board > "Arduino Mega or Mega 2560", Processor
-    "ATmega2560", pick the USB port, then Upload. Open the Serial Monitor at
-    115200 baud to see the debug output.
+    "ATmega2560", pick the USB port, then Upload.
+
+  One program at a time
+    Only one program can use the COM port. Close the Arduino Serial Monitor
+    before starting NERDANT. NERDANT restarts the Arduino when it opens the port
+    (normal for the Mega), so the warm-up label starts again.
 */
 
 // ---- settings you may change ----
 const int           MQ135_PIN        = A0;
-const unsigned long BAUD_BLUETOOTH   = 9600;     // HC-05 default data baud rate
-const unsigned long BAUD_USB         = 115200;   // USB debug output
+const unsigned long BAUD_USB         = 115200;   // must match NERDANT_SERIAL_BAUD
 const unsigned long SEND_INTERVAL_MS = 2000;     // one reading every 2 seconds
-const unsigned long WARMUP_MS        = 120000UL; // 2 minutes flagged as warming up
+const unsigned long WARMUP_MS        = 120000UL; // first 2 minutes are flagged warming_up
 const int           SAMPLES          = 10;       // analog reads averaged per reading
-const char          DEVICE_ID[]      = "NERDANT_MEGA";
+const int           RAIL_LOW         = 2;        // at or below this: possible wiring fault
+const int           RAIL_HIGH        = 1021;     // at or above this: possible wiring fault
 // ---------------------------------
 
 unsigned long lastSendMs = 0;
-unsigned long sequence = 0;
 bool warmedUp = false;  // latches to true once WARMUP_MS has passed (stays true after millis() wraps)
 
 int readAveraged() {
@@ -55,10 +61,7 @@ int readAveraged() {
 
 void setup() {
   Serial.begin(BAUD_USB);
-  Serial1.begin(BAUD_BLUETOOTH);
   lastSendMs = millis();
-  Serial.println(F("NERDANT Mega MQ-135 firmware started."));
-  Serial.println(F("Sending JSON lines on Serial1 (HC-05). The sensor is warming up."));
 }
 
 void loop() {
@@ -69,12 +72,11 @@ void loop() {
     int raw = readAveraged();
     if (!warmedUp && now >= WARMUP_MS) warmedUp = true;
     const char* status = warmedUp ? "ok" : "warming_up";
+    if (raw <= RAIL_LOW || raw >= RAIL_HIGH) status = "fault";  // never hide a possible wiring problem
     char line[96];
     snprintf(line, sizeof(line),
-             "{\"device\":\"%s\",\"sensor\":\"MQ135\",\"raw\":%d,\"seq\":%lu,\"status\":\"%s\"}",
-             DEVICE_ID, raw, sequence, status);
-    Serial1.println(line);  // to the HC-05, then Bluetooth, then the laptop
-    Serial.println(line);   // same line on USB for debugging
-    sequence++;
+             "{\"sensor\":\"MQ135\",\"raw\":%d,\"elapsed_ms\":%lu,\"status\":\"%s\"}",
+             raw, now, status);
+    Serial.println(line);
   }
 }
